@@ -30,6 +30,11 @@ All notable changes to this project are documented here. The format follows
   because another OpenCode is writing.
 - Project memories are found again after `git clean -fdx`, which deletes
   `.opencode/memory-id`. A copy of the ID is now kept inside `.git`.
+- A write that would make a store larger than `maxStoreBytes` is refused. Until
+  now it succeeded, and the store could not be read any more. Stores are also
+  about 40% smaller, because each vector is written on one line.
+- A store that is a symbolic link stays one when it is written.
+- A store that another process replaced within the same clock tick is read again.
 - The documentation no longer asks for a separate Bun installation, shows the
   install command of OpenCode 1, and says where OpenCode 2 shows the plugin's
   warnings. The security notes list the current advisories.

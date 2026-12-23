@@ -184,7 +184,7 @@ export type StoreEntry = {
 	dropped: string[]
 }
 
-const cache = new Map<string, StoreEntry & { mtimeMs: number }>()
+const cache = new Map<string, StoreEntry & { version: string }>()
 
 export const clearStoreCache = () => cache.clear()
 
@@ -199,7 +199,10 @@ const statOf = (file: string): fs.Stats | null => {
 	}
 }
 
-export const mtimeOf = (file: string) => statOf(file)?.mtimeMs ?? 0
+/** Every write puts a new file in place, so the inode changes even when the clock does not. */
+const versionOf = (stat: fs.Stats | null) => (stat ? `${stat.ino}:${stat.mtimeMs}:${stat.size}` : "")
+
+const limitOf = (config: Config) => `${config.maxStoreBytes / 1024 / 1024} MiB`
 
 function validate(value: unknown, index: number): Memory | string {
 	if (!value || typeof value !== "object") return `record ${index} is not an object`
@@ -266,17 +269,17 @@ export function parseStore(raw: string, file: string): StoreEntry {
 }
 
 export function loadStore(file: string, config: Config): StoreEntry {
-	const mtimeMs = mtimeOf(file)
-	const hit = cache.get(file)
-	if (hit && hit.mtimeMs === mtimeMs) return hit
 	const stat = statOf(file)
+	const version = versionOf(stat)
+	const hit = cache.get(file)
+	if (hit && hit.version === version) return hit
 	if (stat && stat.size > config.maxStoreBytes) {
-		throw new Error(`Memory store exceeds ${Math.round(config.maxStoreBytes / 1024 / 1024)} MiB: ${file}`)
+		throw new Error(`Memory store exceeds ${limitOf(config)}, raise maxStoreBytes to read it: ${file}`)
 	}
 	const entry: StoreEntry = stat
 		? parseStore(fs.readFileSync(file, "utf8"), file)
 		: { data: emptyStore(), dropped: [] }
-	cache.set(file, { ...entry, mtimeMs })
+	cache.set(file, { ...entry, version })
 	return entry
 }
 
@@ -296,30 +299,29 @@ function quarantine(file: string) {
 	}
 }
 
-function persist(file: string, data: StoreData) {
-	ensureDirectory(path.dirname(file))
-	const tmp = `${file}.tmp-${process.pid}-${randomBytes(6).toString("hex")}`
-	try {
-		// fsync the contents before the rename: the rename is atomic for readers,
-		// but without the flush a crash can still leave a truncated file behind.
-		const fd = fs.openSync(tmp, "wx", 0o600)
-		try {
-			fs.writeFileSync(fd, JSON.stringify(data, null, "\t"))
-			fs.fsyncSync(fd)
-		} finally {
-			fs.closeSync(fd)
-		}
-		fs.renameSync(tmp, file)
-		fsyncDirectory(path.dirname(file))
-		cache.set(file, { data, dropped: [], mtimeMs: mtimeOf(file) })
-	} catch (error) {
-		try {
-			fs.unlinkSync(tmp)
-		} catch (cleanupError) {
-			if (!isNotFound(cleanupError)) throw cleanupError
-		}
-		throw error
+/** Indented for people, with each vector on one line. */
+const serialize = (data: StoreData) =>
+	// A string cannot contain a real line break in JSON, so this finds only arrays of numbers.
+	JSON.stringify(data, null, "\t").replace(/\[\n[-\d.,e\s]+\]/g, (vector) => vector.replace(/\s+/g, ""))
+
+function persist(file: string, data: StoreData, config: Config) {
+	const text = serialize(data)
+	// A larger file could not be read again, not even to delete something from it.
+	if (Buffer.byteLength(text) > config.maxStoreBytes) {
+		throw new Error(`Memory store is full (${limitOf(config)}), forget memories or raise maxStoreBytes: ${file}`)
 	}
+	ensureDirectory(path.dirname(file))
+	// Write behind a symbolic link, as dotfile managers create it, not over it.
+	const target = statOf(file) ? fs.realpathSync(file) : file
+	const tmp = tmpName(target)
+	try {
+		writeDurably(tmp, text)
+		fs.renameSync(tmp, target)
+		fsyncDirectory(path.dirname(target))
+	} finally {
+		remove(tmp)
+	}
+	cache.set(file, { data, dropped: [], version: versionOf(statOf(file)) })
 }
 
 function fsyncDirectory(dirPath: string) {
@@ -458,7 +460,7 @@ export function updateStore<T>(file: string, config: Config, update: (data: Stor
 		if (entry.dropped.length) quarantine(file)
 		const data = structuredClone(entry.data)
 		const result = update(data)
-		persist(file, data)
+		persist(file, data, config)
 		return result
 	} finally {
 		release()

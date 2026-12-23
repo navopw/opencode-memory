@@ -94,6 +94,61 @@ describe("persistence", () => {
 		expect(() => loadStore(file, config)).toThrow("exceeds")
 	})
 
+	test("refuses a write that would make the store too large to read", () => {
+		// Regression: the write went through, and from then on nothing could be
+		// recalled or even forgotten.
+		const config = freshConfig({ maxStoreBytes: 2000 })
+		const file = globalPath(config.dir)
+		const add = (id: string) => updateStore(file, config, (data) => data.memories.push(memory({ id })))
+		expect(() => {
+			for (let i = 0; i < 20; i++) add(`m${i}`)
+		}).toThrow("full")
+
+		clearStoreCache()
+		const kept = loadStore(file, config).data.memories.length
+		expect(kept).toBeGreaterThan(0)
+		updateStore(file, config, (data) => data.memories.pop())
+		add("again")
+		expect(loadStore(file, config).data.memories).toHaveLength(kept)
+	})
+
+	test("notices a replaced store with the same modification time", () => {
+		const config = freshConfig()
+		const file = globalPath(config.dir)
+		const time = new Date(1_700_000_000_000)
+		for (const content of ["first", "other"]) {
+			fs.mkdirSync(config.dir, { recursive: true })
+			fs.writeFileSync(`${file}.new`, JSON.stringify({ version: 1, memories: [memory({ content })] }))
+			fs.utimesSync(`${file}.new`, time, time)
+			fs.renameSync(`${file}.new`, file)
+			expect(loadStore(file, config).data.memories[0].content).toBe(content)
+		}
+	})
+
+	test("writes through a symbolic link instead of replacing it", () => {
+		const config = freshConfig()
+		const file = globalPath(config.dir)
+		const real = path.join(config.dir, "dotfiles", "memories.json")
+		writeStore(real, [])
+		fs.symlinkSync(real, file)
+		updateStore(file, config, (data) => data.memories.push(memory()))
+
+		expect(fs.lstatSync(file).isSymbolicLink()).toBe(true)
+		expect(loadStore(real, config).data.memories).toHaveLength(1)
+	})
+
+	test("puts vectors on one line without touching the content", () => {
+		const config = freshConfig()
+		const file = globalPath(config.dir)
+		const content = 'a [\n1,\n 2\n] b "[ 3, 4 ]"'
+		const embedding = [0.1234, -0.5, 1e-7]
+		updateStore(file, config, (data) => data.memories.push(memory({ content, embedding })))
+
+		expect(fs.readFileSync(file, "utf8")).toContain("[0.1234,-0.5,1e-7]")
+		clearStoreCache()
+		expect(loadStore(file, config).data.memories[0]).toMatchObject({ content, embedding })
+	})
+
 	test("keeps a copy of a partially invalid store before rewriting it", () => {
 		const config = freshConfig()
 		const file = globalPath(config.dir)
