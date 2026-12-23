@@ -16,5 +16,5 @@ disclose unrelated memories or perform unrelated tool calls. Language models
 cannot provide a hard security boundary, so save only content you trust as
 future context.
 
-A project folder holds only a random ID, in `.opencode/memory-id`. The memories
-themselves are never written into the project.
+A project folder holds only a random ID, in `.opencode/memory-id` and in its
+`.git` folder. The memories themselves are never written into the project.

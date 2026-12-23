@@ -140,7 +140,8 @@ memories are stored in `~/.config/opencode/memory/projects/`, keyed by the UUID
 in the worktree's local `.opencode/memory-id` marker. Keep this marker untracked
 by adding `.opencode/memory-id` to the project's `.gitignore`. It moves when the
 local folder is renamed or moved, but a fresh clone gets its own project memory
-store. Memory content remains outside the project. Existing canonical-path
+store. A copy of the ID is kept as `opencode-memory-id` in the git folder, because
+`git clean -fdx` deletes the marker; it is restored from there. Memory content remains outside the project. Existing canonical-path
 stores are migrated automatically on first access. New markers are created
 lazily when the first project memory is saved. If the worktree cannot be
 written, the plugin falls back to the canonical-path key.

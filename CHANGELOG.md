@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## Unreleased
 
+### Security
+
+- A repository with a link to a device as `.opencode/memory-id` no longer makes
+  OpenCode read until the memory is full.
+
 ### Changed
 
 - The README is now a short introduction with a new picture. Requirements,
@@ -23,6 +28,8 @@ All notable changes to this project are documented here. The format follows
   the global memories too. The tools name the store that cannot be read.
 - `memory_recall` no longer fails when the store cannot be written, for example
   because another OpenCode is writing.
+- Project memories are found again after `git clean -fdx`, which deletes
+  `.opencode/memory-id`. A copy of the ID is now kept inside `.git`.
 - The documentation no longer asks for a separate Bun installation, shows the
   install command of OpenCode 1, and says where OpenCode 2 shows the plugin's
   warnings. The security notes list the current advisories.

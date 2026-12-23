@@ -22,65 +22,94 @@ export const legacyProjectPath = (dir: string, worktree: string) => {
 
 const PROJECT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
-function readProjectId(file: string): string | null {
+/** Undefined without a readable file, null if it holds something else. */
+function readId(file: string): string | null | undefined {
 	try {
-		const id = fs.readFileSync(file, "utf8").trim()
-		if (!PROJECT_ID_PATTERN.test(id)) throw new Error(`Invalid project memory id in ${file}`)
-		return id.toLowerCase()
-	} catch (error) {
-		if (isNotFound(error)) return null
-		throw error
+		const stat = fs.statSync(file)
+		// A cloned repository can ship anything under this name, even a link to a
+		// device that never stops delivering data.
+		const id = stat.isFile() && stat.size < 100 ? fs.readFileSync(file, "utf8").trim() : ""
+		return PROJECT_ID_PATTERN.test(id) ? id.toLowerCase() : null
+	} catch {
+		return undefined
 	}
+}
+
+/**
+ * A second copy of the id, next to the one OpenCode keeps there. `git clean -fdx`
+ * deletes the marker, and with it the only link to the project's memories. Like
+ * the marker it moves with the folder, and a new clone does not have it.
+ */
+function gitIdPath(worktree: string): string {
+	const dotGit = path.join(worktree, ".git")
+	try {
+		// In a linked worktree, .git is a file that names the folder.
+		const [, folder] = /^gitdir: (.+)$/m.exec(fs.readFileSync(dotGit, "utf8")) ?? []
+		if (folder) return path.join(path.resolve(worktree, folder.trim()), "opencode-memory-id")
+	} catch {
+		// A normal checkout, or no git at all.
+	}
+	return path.join(dotGit, "opencode-memory-id")
 }
 
 function ensureProjectId(worktree: string, create: boolean): string | null {
 	const file = projectIdPath(worktree)
-	const markerDir = path.dirname(file)
-	try {
-		const existing = readProjectId(file)
-		if (existing) return existing
-		if (!create) return null
-		ensureDirectory(markerDir)
-	} catch (error) {
-		const code = (error as NodeJS.ErrnoException).code
-		if (code === "EACCES" || code === "EROFS" || code === "ENOENT" || code === "ENOTDIR") return null
-		throw error
-	}
+	const gitFile = gitIdPath(worktree)
+	const marker = readId(file)
+	if (marker === null) throw new Error(`Invalid project memory id in ${file}`)
+	const kept = readId(gitFile)
+	if (!marker && !kept && !create) return null
 
-	const id = randomUUID()
-	const tmp = `${file}.tmp-${process.pid}-${randomBytes(6).toString("hex")}`
-	let descriptor: number | null = null
+	const id = marker ?? writeProjectId(file, kept ?? randomUUID()) ?? kept ?? null
+	if (id && id !== kept) {
+		try {
+			fs.writeFileSync(gitFile, `${id}\n`, { mode: 0o600 })
+		} catch {
+			// Not a git checkout, or a read-only one. The marker is enough.
+		}
+	}
+	return id
+}
+
+const CANNOT_WRITE_HERE = ["EACCES", "EROFS", "ENOENT", "ENOTDIR", "EPERM", "ENOTSUP", "EOPNOTSUPP", "EXDEV"]
+
+/** Returns the id in the marker, which another process may have written first. */
+function writeProjectId(file: string, id: string): string | null {
+	const tmp = tmpName(file)
 	try {
-		descriptor = fs.openSync(tmp, "wx", 0o600)
-		fs.writeFileSync(descriptor, `${id}\n`)
-		fs.fsyncSync(descriptor)
-		fs.closeSync(descriptor)
-		descriptor = null
+		ensureDirectory(path.dirname(file))
+		writeDurably(tmp, `${id}\n`)
 		fs.linkSync(tmp, file)
-		fsyncDirectory(markerDir)
+		fsyncDirectory(path.dirname(file))
 		return id
 	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === "EEXIST") return readProjectId(file)
-		const code = (error as NodeJS.ErrnoException).code
-		if (
-			code === "EACCES" ||
-			code === "EROFS" ||
-			code === "ENOENT" ||
-			code === "ENOTDIR" ||
-			code === "EPERM" ||
-			code === "ENOTSUP" ||
-			code === "EOPNOTSUPP" ||
-			code === "EXDEV"
-		)
-			return null
+		const code = (error as NodeJS.ErrnoException).code ?? ""
+		if (code === "EEXIST") return readId(file) ?? null
+		if (CANNOT_WRITE_HERE.includes(code)) return null
 		throw error
 	} finally {
-		if (descriptor !== null) fs.closeSync(descriptor)
-		try {
-			fs.unlinkSync(tmp)
-		} catch (error) {
-			if (!isNotFound(error)) throw error
-		}
+		remove(tmp)
+	}
+}
+
+const tmpName = (file: string) => `${file}.tmp-${process.pid}-${randomBytes(6).toString("hex")}`
+
+const remove = (file: string) => {
+	try {
+		fs.unlinkSync(file)
+	} catch {
+		// Never created, or already renamed into place.
+	}
+}
+
+/** Creates a private file, flushed to disk before it is renamed or linked into place. */
+function writeDurably(file: string, text: string) {
+	const descriptor = fs.openSync(file, "wx", 0o600)
+	try {
+		fs.writeFileSync(descriptor, text)
+		fs.fsyncSync(descriptor)
+	} finally {
+		fs.closeSync(descriptor)
 	}
 }
 

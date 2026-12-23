@@ -269,6 +269,75 @@ describe("project isolation", () => {
 		expect(projectPath(config, moved)).toBe(before)
 	})
 
+	const git = (cwd: string, ...args: string[]) => {
+		const { exitCode, stderr } = Bun.spawnSync(
+			["git", "-c", "user.name=test", "-c", "user.email=test@example.com", ...args],
+			{ cwd },
+		)
+		if (exitCode) throw new Error(stderr.toString())
+	}
+
+	test("finds the same store after git clean removed the marker", () => {
+		const config = freshConfig()
+		const repo = path.join(config.dir, "repo")
+		const linked = path.join(config.dir, "linked")
+		fs.mkdirSync(repo)
+		git(repo, "init", "-q")
+		git(repo, "commit", "-q", "--allow-empty", "-m", "first")
+		git(repo, "worktree", "add", "-q", linked)
+
+		const stores = [repo, linked].map((folder) => projectPath(config, folder, true))
+		expect(stores[0]).not.toBe(stores[1])
+		for (const [i, folder] of [repo, linked].entries()) {
+			git(folder, "clean", "-fdxq")
+			expect(fs.existsSync(projectIdPath(folder))).toBe(false)
+			expect(projectPath(config, folder)).toBe(stores[i])
+			expect(fs.existsSync(projectIdPath(folder))).toBe(true)
+		}
+	})
+
+	test("gives a new clone its own store", () => {
+		const config = freshConfig()
+		const repo = path.join(config.dir, "repo")
+		const clone = path.join(config.dir, "clone")
+		fs.mkdirSync(repo)
+		git(repo, "init", "-q")
+		git(repo, "commit", "-q", "--allow-empty", "-m", "first")
+		const store = projectPath(config, repo, true)
+		git(config.dir, "clone", "-q", repo, clone)
+		expect(projectPath(config, clone, true)).not.toBe(store)
+	})
+
+	test("keeps the id of a marker written by an older version", () => {
+		const config = freshConfig()
+		const repo = path.join(config.dir, "repo")
+		fs.mkdirSync(path.join(repo, ".git"), { recursive: true })
+		fs.mkdirSync(path.join(repo, ".opencode"))
+		const id = crypto.randomUUID()
+		fs.writeFileSync(projectIdPath(repo), `${id}\n`)
+		const store = projectPath(config, repo)
+		expect(path.basename(store)).toBe(`${id}.json`)
+		fs.unlinkSync(projectIdPath(repo))
+		expect(projectPath(config, repo)).toBe(store)
+	})
+
+	test("falls back to the folder path when no marker can be written", () => {
+		const config = freshConfig()
+		const worktree = path.join(config.dir, "project")
+		fs.mkdirSync(worktree)
+		fs.writeFileSync(path.join(worktree, ".opencode"), "a file, not a folder")
+		expect(projectPath(config, worktree, true)).toBe(legacyProjectPath(config.dir, worktree))
+	})
+
+	test("does not read a marker that is not an ordinary small file", () => {
+		// A cloned repository can contain such a link. Reading it never ends.
+		const config = freshConfig()
+		const worktree = path.join(config.dir, "project")
+		fs.mkdirSync(path.join(worktree, ".opencode"), { recursive: true })
+		fs.symlinkSync("/dev/zero", projectIdPath(worktree))
+		expect(() => projectPath(config, worktree)).toThrow("Invalid project memory id")
+	})
+
 	test("migrates the canonical-path store on first access", () => {
 		const config = freshConfig()
 		const worktree = path.join(config.dir, "project")
