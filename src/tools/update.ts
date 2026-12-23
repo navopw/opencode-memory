@@ -2,9 +2,9 @@ import { tool } from "@opencode-ai/plugin"
 import { embeddingSignature } from "../config.ts"
 import type { PluginContext } from "../context.ts"
 import { embed } from "../embedding.ts"
-import { findMemory } from "../memories.ts"
+import { droppedRecords, findMemory } from "../memories.ts"
 import { roundVector, updateStore } from "../store.ts"
-import { contentSchema, embedderNote, tagsSchema, typeSchema } from "./shared.ts"
+import { contentSchema, droppedNote, embedderNote, tagsSchema, typeSchema } from "./shared.ts"
 
 export const updateTool = ({ config }: PluginContext) =>
 	tool({
@@ -19,7 +19,8 @@ export const updateTool = ({ config }: PluginContext) =>
 		async execute(args, ctx) {
 			try {
 				const found = findMemory(config, ctx.worktree, args.id)
-				if (!found) return `No memory with id ${args.id}.`
+				if (!found)
+					return `No memory with id ${args.id}.${droppedNote(droppedRecords(config, ctx.worktree, "all"))}`
 				if (args.content !== undefined && !args.content.trim()) return "Content is empty, nothing updated."
 
 				const changesContent = args.content !== undefined && args.content !== found.m.content

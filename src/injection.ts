@@ -1,7 +1,7 @@
 import { REMEMBER_PATTERN } from "./config.ts"
 import type { PluginContext } from "./context.ts"
 import { embedIfReady, isEmbedderReady } from "./embedding.ts"
-import { backfill, collect, label } from "./memories.ts"
+import { backfill, collect, droppedRecords, label } from "./memories.ts"
 import { coreBlock } from "./prompt.ts"
 import { diversify, isRelevant, score, tokenize } from "./scoring.ts"
 
@@ -62,6 +62,7 @@ export function createInjector(ctx: PluginContext, state = newInjectionState()) 
 				if (REMEMBER_PATTERN.test(text)) blocks.push(REMEMBER_NUDGE)
 
 				const turn = touch(sessionID)
+				for (const problem of droppedRecords(config, worktree, "all")) log("warn", problem)
 
 				// Never waits for the model to load, so a cold start does not stall
 				// the turn. Until it is resident, retrieval runs on keywords.
@@ -71,9 +72,7 @@ export function createInjector(ctx: PluginContext, state = newInjectionState()) 
 
 				// Self-heal in the background: memories saved while the embedder was
 				// down would otherwise never score high enough to be injected.
-				if (isEmbedderReady(config)) {
-					void backfill(config, worktree, "all").catch((e) => log("warn", `backfill failed: ${e}`))
-				}
+				if (isEmbedderReady(config)) void backfill(config, worktree, "all", log)
 
 				const seen = injectedAt.get(sessionID) ?? new Map<string, number>()
 				injectedAt.set(sessionID, seen)

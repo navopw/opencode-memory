@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import * as fs from "node:fs"
-import { embeddingSignature } from "../src/config.ts"
-import { clearStoreCache, globalPath, loadStore, projectPath } from "../src/store.ts"
+import { embeddingSignature, type Config } from "../src/config.ts"
+import { coreBlock } from "../src/prompt.ts"
+import { clearStoreCache, globalPath, loadStore, projectIdPath, projectPath } from "../src/store.ts"
 import { createTools } from "../src/tools/index.ts"
 import { cleanup, ctxFor, memory, toolCtx, tmpConfig, useBrokenEmbedder, useEmbedder, writeStore } from "./helpers.ts"
 
@@ -135,6 +136,17 @@ describe("memory_recall", () => {
 		expect(stored.embedding.length).toBeGreaterThan(0)
 	})
 
+	test("still answers when the store cannot be written", async () => {
+		// Regression: re-embedding needs the write lock, and a search failed
+		// whenever another process held it or the folder was read-only.
+		const { config, call } = setup()
+		const file = globalPath(config.dir)
+		writeStore(file, [memory({ content: "Deploys run on Buildkite", embedding: [], embeddingModel: null })])
+		fs.writeFileSync(`${file}.lock`, "")
+
+		expect(await call("memory_recall", { query: "deploys run on buildkite" })).toContain("Buildkite")
+	})
+
 	test("filters by type, tag and scope", async () => {
 		const { call } = setup()
 		await call("memory_save", { content: "Prefers tabs", type: "preference", tags: ["style"], scope: "global" })
@@ -161,8 +173,40 @@ describe("memory_recall", () => {
 		fs.writeFileSync(file, JSON.stringify(raw))
 		clearStoreCache()
 
-		expect(await call("memory_recall", { query: "bun" })).toContain("failed validation")
+		expect(await call("memory_recall", { query: "bun" })).toContain("could not be read")
 	})
+})
+
+describe("a store that cannot be read", () => {
+	const damage = {
+		"an invalid project marker": (config: Config, worktree: string) => {
+			projectPath(config, worktree, true)
+			fs.writeFileSync(projectIdPath(worktree), "<<<<<<< HEAD")
+		},
+		"a project store that is not JSON": (config: Config, worktree: string) => {
+			writeStore(projectPath(config, worktree, true), [])
+			fs.writeFileSync(projectPath(config, worktree), "{ broken")
+		},
+	}
+
+	for (const [name, apply] of Object.entries(damage)) {
+		test(`leaves global memories usable: ${name}`, async () => {
+			// Regression: one unreadable store used to fail every tool and hook.
+			const { config, worktree, call } = setup()
+			const saved = await call("memory_save", { content: "Prefers tabs", scope: "global" })
+			const id = saved.match(/memory (\S+):/)![1]
+			apply(config, worktree)
+
+			expect(coreBlock(config, worktree)).toContain("Prefers tabs")
+			for (const answer of [await call("memory_recall", { query: "prefers tabs" }), await call("memory_list", {})]) {
+				expect(answer).toContain(id)
+				expect(answer).toContain("project memories cannot be read")
+			}
+			expect(await call("memory_update", { id: "nope", pinned: true })).toContain("project memories cannot be read")
+			expect(await call("memory_forget", { id })).toContain("Forgot global memory")
+			expect(await call("memory_save", { content: "Uses Bun" })).toContain("Failed to save")
+		})
+	}
 })
 
 describe("memory_list", () => {

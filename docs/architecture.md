@@ -70,9 +70,9 @@ need [Install](install.md) and [Tools](tools.md).
 
 The system prompt hook adds a compact, stable index of pinned and recent
 memories. This gives the model standing preferences and a small overview
-without searching the complete store on every turn. The text is cached on store
-mtimes so it stays byte-identical between turns and does not invalidate prompt
-caching upstream.
+without searching the complete store on every turn. The text depends on the
+stored memories only, so it stays byte-identical between turns and does not
+invalidate prompt caching upstream.
 
 The message hook separately searches both scopes for the current user message.
 It injects matching, unpinned memories as an extra text part inside a
@@ -151,8 +151,9 @@ a second OpenCode window cannot interleave two updates.
 If individual records fail validation they are skipped rather than failing the
 whole store, the original file is copied to `<store>.corrupt` before the next
 write, and `memory_recall` and `memory_list` report how many were dropped.
-Problems affecting the whole file, such as invalid JSON or an unknown schema
-version, still raise an error and are never overwritten.
+A file that cannot be read as a whole, because of invalid JSON or an unknown
+schema version, is reported by the tools and never overwritten. The global and
+the project store are read separately, so one of them can fail alone.
 
 ## The embedder process
 
@@ -206,7 +207,7 @@ src/
   embedder-worker.ts  the embedder process itself, never imported by the plugin
   scoring.ts      tokenizing, cosine, scoring, relevance, diversification
   memories.ts     cross-store queries and embedding backfill
-  prompt.ts       the cached system prompt block
+  prompt.ts       the system prompt block
   start.ts        the first steps both entry points share
   injection.ts    what goes into the system prompt and the messages
   hooks.ts        OpenCode 1 adapter: hooks

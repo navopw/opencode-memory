@@ -4,7 +4,6 @@ import * as os from "node:os"
 import * as path from "node:path"
 import plugin from "../src/index.ts"
 import { embed, holdEmbedder, isEmbedderReady, resetEmbedders } from "../src/embedding.ts"
-import { clearPromptCache } from "../src/prompt.ts"
 import { clearStoreCache, globalPath, legacyProjectPath } from "../src/store.ts"
 import { worktreeOf } from "../src/v2.ts"
 import type { V2Context, V2Message, V2Prompt, V2Request, V2Tool } from "../src/v2-types.ts"
@@ -28,7 +27,6 @@ afterEach(() => {
 	resetEmbedders()
 	while (dirs.length) fs.rmSync(dirs.pop()!, { recursive: true, force: true })
 	clearStoreCache()
-	clearPromptCache()
 })
 
 /** Stands in for OpenCode 2: collects what the plugin registers and plays it back. */

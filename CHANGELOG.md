@@ -19,6 +19,10 @@ All notable changes to this project are documented here. The format follows
   next time the store was read. Such a call is now refused with an explanation.
 - A store that is damaged a second time is copied again, to `<store>.corrupt-2`.
   Until now the damaged records were lost if an older copy existed.
+- A damaged project store or an invalid `.opencode/memory-id` no longer disables
+  the global memories too. The tools name the store that cannot be read.
+- `memory_recall` no longer fails when the store cannot be written, for example
+  because another OpenCode is writing.
 - The documentation no longer asks for a separate Bun installation, shows the
   install command of OpenCode 1, and says where OpenCode 2 shows the plugin's
   warnings. The security notes list the current advisories.

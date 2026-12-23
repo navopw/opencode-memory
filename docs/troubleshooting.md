@@ -59,5 +59,7 @@ no OpenCode is running.
 ## A store is damaged
 
 If single records are damaged, they are skipped, and the original file is kept as
-`<store>.corrupt` before the next write (`.corrupt-2` and so on if there is one). If the whole file cannot be read, it is
-never overwritten: repair or restore the JSON file yourself.
+`<store>.corrupt` before the next write, or as `<store>.corrupt-2` and so on if
+that name is taken. If the whole file cannot be read, it is never overwritten:
+repair or restore the JSON file yourself. The other store keeps working, and the
+tools name the file with the problem.

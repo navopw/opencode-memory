@@ -5,7 +5,7 @@ import { backfill, collect, droppedRecords } from "../memories.ts"
 import { diversify, isRelevant, keywordHits, score, tokenize } from "../scoring.ts"
 import { droppedNote, embedderNote, formatMemory, scopeFilterSchema, typeSchema } from "./shared.ts"
 
-export const recallTool = ({ config }: PluginContext) =>
+export const recallTool = ({ config, log }: PluginContext) =>
 	tool({
 		description:
 			"Semantic search over saved memories. Use when you are unsure about a user preference, project convention, or past decision instead of guessing.",
@@ -21,7 +21,7 @@ export const recallTool = ({ config }: PluginContext) =>
 				const scope = args.scope ?? "all"
 				const queryEmbedding = await embed(config, args.query, true)
 				// Give embedding-less memories a vector now that we have a model.
-				if (queryEmbedding) await backfill(config, ctx.worktree, scope)
+				if (queryEmbedding) await backfill(config, ctx.worktree, scope, log)
 
 				const queryTokens = tokenize(args.query, true)
 				const scored = collect(config, ctx.worktree, scope)

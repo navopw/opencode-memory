@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { createHooks } from "../src/hooks.ts"
-import { clearPromptCache } from "../src/prompt.ts"
 import { embeddingSignature } from "../src/config.ts"
 import { clearStoreCache, globalPath, loadStore, roundVector } from "../src/store.ts"
 import type { Memory } from "../src/types.ts"
@@ -25,7 +24,6 @@ const freshConfig = (...args: Parameters<typeof tmpConfig>) => {
 afterEach(() => {
 	while (configs.length) cleanup(configs.pop()!)
 	clearStoreCache()
-	clearPromptCache()
 })
 
 /** Builds a memory whose vector matches what the fake embedder produces. */

@@ -25,11 +25,11 @@ export function formatMemory(
 export const embedderNote = (embedded: boolean) =>
 	embedded ? "" : " (embedder unavailable, keyword search only)"
 
-/** Surface records that failed validation so silent data loss is visible. */
-export const droppedNote = (dropped: string[]) =>
-	dropped.length
-		? `\n\nWarning: ${dropped.length} stored record(s) failed validation and were skipped. Before the next write, the original file is copied to the same name with a .corrupt suffix.\n${dropped
+/** Surface what could not be read, so silent data loss is visible. */
+export const droppedNote = (problems: string[]) =>
+	problems.length
+		? `\n\nWarning: some stored memories could not be read and were skipped. A damaged file is copied to the same name with a .corrupt suffix before it is written again.\n${problems
 				.slice(0, 5)
-				.map((d) => `  - ${d}`)
+				.map((problem) => `  - ${problem}`)
 				.join("\n")}`
 		: ""
