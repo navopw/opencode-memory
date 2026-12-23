@@ -132,9 +132,24 @@ download: until the model is there, messages are scored on keywords alone.
 
 A memory can also lack a usable vector: it was saved during a model outage, or
 `embeddingModel` was changed since. Cosine similarity against such a memory is
-meaningless, so it is scored on keywords instead of being compared and
-discarded. In the background the message hook re-embeds a small batch of these
-per turn, so the store heals itself without a manual pass.
+meaningless, so it is scored on keywords instead of being compared and discarded.
+All of these get a new vector in the background, as soon as the model is loaded
+and again with every message, so the store heals itself without a manual pass. The
+embedder gets one text at a time and answers messages and saves in between, and
+the store is written after every `backfillBatch` memories: 1,000 memories take
+about four seconds, and OpenCode can be closed halfway.
+
+### Near-duplicates
+
+`memory_save` refuses a memory whose vector is closer to an existing one than
+`duplicateThreshold`. The vector alone is not enough for that. No model tells
+"kept for 30 days" from "kept for 60 days", and a "not" changes little; such pairs
+are often closer than two wordings of the same fact. `differsInDetail()` therefore
+looks at the words as well. Another number always makes another memory. Otherwise
+it counts the words both texts have in the same order: whoever writes a fact down
+again changes most of the sentence, while another name or a "not" leaves the rest
+as it is. This needs no list of names or negations and works in every language. The
+same check keeps such memories from hiding each other in search results.
 
 ## Storage
 
@@ -181,7 +196,7 @@ Bun panics with `NAPI FATAL ERROR: Error::New napi_create_error`. The panic is a
 Bun teardown bug ([oven-sh/bun#24054](https://github.com/oven-sh/bun/issues/24054)),
 but OpenCode ships its own bundled Bun, so a plugin cannot wait for a fix. Not
 loading the addon is the part a plugin controls. Keeping it out also moves
-more than 1 GB of resident memory out of the editor.
+about 1 GB of resident memory out of the editor.
 
 The worker is spawned detached, in its own process group, so the terminal's
 Ctrl+C never reaches it. It leaves when its stdin closes, which happens as soon
@@ -211,6 +226,36 @@ the model folder lets one of them download the model while the others wait. That
 download is finished even if OpenCode quits, so that it does not start over with
 every short run.
 
+### The model files
+
+The model lies outside the package, because OpenCode installs every version of a
+plugin into a new folder and would download it again with each update:
+
+```text
+~/.cache/opencode-memory/models/
+  download.lock                      only during a download
+  <commit>/<author>/<model>/         a model pinned to a commit
+  <author>/<model>/                  a model without one
+    config.json, tokenizer.json, tokenizer_config.json, onnx/model.onnx
+    last-used                        its date says when the model was loaded last
+```
+
+- **Pinned.** The default model is loaded from one commit of its repository, never
+  from its newest state. The commit is part of the path and of the name stored
+  with each vector, so another commit gets a folder and vectors of its own.
+- **No code.** The files are weights and settings. The library has no way to run
+  code from a model repository.
+- **Damaged files.** The library never fetches a file again that is there, not
+  even half a one. If a model cannot be loaded, the worker compares its files with
+  the checksums Hugging Face names, and deletes those that differ. If none does,
+  the reason is another one, and nothing is downloaded.
+- **Old models.** Whichever worker loads a model also deletes those that have a
+  `last-used` older than 30 days. Another window can run an older version that
+  needs its own model, so nothing is deleted right after an update. Folders
+  without that file are left alone.
+- **No access.** If the folder cannot be written, the model goes into the package,
+  as in every version up to 0.5.0. A model that is already there is used.
+
 ## Source layout
 
 ```text
@@ -239,6 +284,8 @@ src/
 bench/
   dataset.ts      labelled corpus and queries, English and German
   field.ts        ordinary messages: follow-ups, pastes, other languages
+  fresh.ts        twelve languages, tasks with code, near misses
+  duplicates.ts   pairs that say the same, and pairs that only look like it
   run.ts          scores models against it, sweeps the threshold
   smoke.ts        end-to-end check with the real default model
 ```

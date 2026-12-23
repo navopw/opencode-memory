@@ -74,10 +74,15 @@ it.
 
 ## First start
 
-The first start downloads the default search model, about 470 MB, from Hugging
-Face. This can take a few minutes. Until it is there, memories are found by
-keyword only. With the model, the plugin takes 1 to 1.5 GB in
-`~/.cache/opencode/`.
+The first start downloads the search model, 234 MB, from Hugging Face. This can
+take a few minutes. Until it is there, memories are found by keyword only. The
+plugin itself takes about 550 MB in `~/.cache/opencode/`.
+
+The model lies in a folder of its own, `~/.cache/opencode-memory/models/`, or
+`$XDG_CACHE_HOME/opencode-memory/models/` if you have set that variable. All
+OpenCode windows, both major versions and later versions of the plugin share it.
+A model that nothing has used for 30 days is deleted. A computer without internet
+access can use a copy of the folder from another one.
 
 To check the installation, ask OpenCode to list its memory tools. It should name
 `memory_save`, `memory_recall`, `memory_list`, `memory_update` and
@@ -91,8 +96,10 @@ Add the version to the package name, in the command or in the config:
 ## Update
 
 Quit every running OpenCode before updating, so that no older version writes to
-the memory files while a newer one migrates them. The search model is stored with
-the package, so expect it to be downloaded again.
+the memory files while a newer one migrates them. The search model stays; it is
+downloaded again only when a release changes it. If you use OpenCode 1 and 2,
+update the plugin in both: with different search models they would keep replacing
+each other's search data.
 
 **OpenCode 2** stays on the installed version until you update:
 
@@ -103,6 +110,14 @@ opencode plugin update @navopw/opencode-memory
 Include the name: without it, OpenCode 2 skips version 0.4.5 and older, which it
 cannot load. With `@navopw/opencode-memory@latest` in the config, OpenCode 2
 updates the plugin by itself.
+
+It keeps the folders of earlier versions, and up to 0.5.0 each of them holds a
+search model of its own. To free that space, delete the folder while no OpenCode
+is running. The next start installs the plugin again:
+
+```sh
+rm -rf ~/.cache/opencode/npm/@navopw
+```
 
 **OpenCode 1** installs the newest version again after you delete the cached one
 and restart:
@@ -121,6 +136,12 @@ opencode plugin remove @navopw/opencode-memory
 ```
 
 In OpenCode 1, delete the entry from your config.
+
+Then delete the search model:
+
+```sh
+rm -rf ~/.cache/opencode-memory
+```
 
 Your memories stay. Delete `~/.config/opencode/memory/` only if you want to erase
 all of them.
