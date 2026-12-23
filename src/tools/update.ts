@@ -24,7 +24,7 @@ export const updateTool = ({ config }: PluginContext) =>
 				if (args.content !== undefined && !args.content.trim()) return "Content is empty, nothing updated."
 
 				const changesContent = args.content !== undefined && args.content !== found.m.content
-				const vector = changesContent ? await embed(config, args.content as string, false) : null
+				const vector = changesContent ? await embed(config, args.content as string, false, false) : null
 
 				const memory = updateStore(found.file, config, (data) => {
 					const current = data.memories.find((m) => m.id === args.id)

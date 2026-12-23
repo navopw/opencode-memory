@@ -22,7 +22,7 @@ values are clamped, both with a
 | `indexMaxAgeDays` | `90` | Age cutoff for the recent index. |
 | `hookTimeoutMs` | `3000` | How long a message may wait for the model, loading it from disk included. |
 | `toolTimeoutMs` | `15000` | Inference budget inside tool calls. |
-| `modelLoadTimeoutMs` | `180000` | How long a tool call may wait for the model to download on first use. |
+| `modelLoadTimeoutMs` | `180000` | How long `memory_recall` may wait for the model to download on first use. |
 | `reinjectAfterTurns` | `8` | Turns before the same memory may be injected again. |
 | `backfillBatch` | `10` | Memories re-embedded per backfill pass. |
 | `maxStoreBytes` | `10485760` | Refuse to read a store larger than this. |

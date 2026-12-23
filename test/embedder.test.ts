@@ -18,6 +18,7 @@ import {
 	setEmbedderLogger,
 	warmEmbedder,
 } from "../src/embedding.ts"
+import { createTools } from "../src/tools/index.ts"
 
 const fixtures = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures")
 const runtime = path.join(fixtures, "embedder-runtime.sh")
@@ -193,6 +194,23 @@ describe("out-of-process embedder", () => {
 		const started = Date.now()
 		expect(await embedInTime(configFor("hang", { hookTimeoutMs: 100 }), "hello", true)).toBeNull()
 		expect(Date.now() - started).toBeLessThan(1000)
+	})
+
+	test("saving does not wait for a download", async () => {
+		// Regression: the memory was written only after the download, up to three
+		// minutes later, and lost if OpenCode was closed before that.
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "opencode-memory-download-"))
+		const config = configFor("download", { dir })
+		const tools = createTools({ config, worktree: dir, log: () => {} })
+		const started = Date.now()
+		const saved = String(await tools.memory_save.execute({ content: "Prefers tabs" }, { worktree: dir } as never))
+		expect(saved).toContain("Saved project memory")
+		const id = saved.match(/memory (\S+) /)![1]
+		expect(await tools.memory_update.execute({ id, content: "Prefers spaces" }, { worktree: dir } as never)).toContain(
+			"Updated project memory",
+		)
+		expect(Date.now() - started).toBeLessThan(5000)
+		fs.rmSync(dir, { recursive: true, force: true })
 	})
 
 	test("embedInTime does not wait for a download", async () => {

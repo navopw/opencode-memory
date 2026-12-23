@@ -30,7 +30,9 @@ export const saveTool = ({ config }: PluginContext) =>
 			try {
 				if (!args.content.trim()) return "Content is empty, nothing saved."
 				const scope: Scope = args.scope === "global" ? "global" : "project"
-				const vector = await embed(config, args.content, false)
+				// Written without a vector rather than kept waiting for a download: the
+				// user could quit before it is done. The vector is added later.
+				const vector = await embed(config, args.content, false, false)
 				const embedding = vector ? roundVector(vector) : []
 
 				// Block accidental near-duplicates before writing: this is the main

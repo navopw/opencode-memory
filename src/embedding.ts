@@ -156,6 +156,7 @@ function loadEmbedder(config: Config): Promise<EmbedFn | null> {
 			return null
 		} finally {
 			state.promise = null
+			state.downloading = null
 			state.loading = null
 		}
 	})()
@@ -174,37 +175,27 @@ const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T | null> =>
 	})
 
 /**
- * Embeds within hookTimeoutMs, for hooks, which run on every user message. A
- * model that is on disk takes about a second to load, and is worth waiting for:
- * otherwise the first message of a session, or after an idle exit, would be
- * matched on keywords alone. A download can take minutes and is not waited for.
- */
-export async function embedInTime(config: Config, text: string, isQuery: boolean): Promise<number[] | null> {
-	const load = loadEmbedder(config)
-	const { downloading } = stateFor(embeddingSignature(config))
-	const run = async () => {
-		const fn = await Promise.race([load, downloading ?? load])
-		return fn ? fn(text, isQuery) : null
-	}
-	try {
-		return await withTimeout(run(), config.hookTimeoutMs)
-	} catch {
-		return null
-	}
-}
-
-/**
- * Embeds, waiting for the model to load if necessary. For tool calls only.
+ * Embeds, loading the model first if necessary. A model that is on disk takes
+ * about a second; without waitForDownload, null is returned as soon as it turns
+ * out that it has to be downloaded, which can take minutes. Never throws.
  *
  * Tries twice, because the worker can leave between two calls: its idle timeout
  * can expire just as a request is being written, and the caller should not see
  * that as a failure. The second attempt starts a fresh worker, and a genuinely
  * broken one is held off by the backoff in loadEmbedder rather than retried here.
  */
-export async function embed(config: Config, text: string, isQuery: boolean): Promise<number[] | null> {
+export async function embed(
+	config: Config,
+	text: string,
+	isQuery: boolean,
+	waitForDownload = true,
+): Promise<number[] | null> {
 	for (let attempt = 0; attempt < 2; attempt++) {
 		try {
-			const fn = await withTimeout(loadEmbedder(config), config.modelLoadTimeoutMs)
+			const load = loadEmbedder(config)
+			const { downloading } = stateFor(embeddingSignature(config))
+			const ready = waitForDownload || !downloading ? load : Promise.race([load, downloading])
+			const fn = await withTimeout(ready, config.modelLoadTimeoutMs)
 			if (!fn) return null
 			return await withTimeout(fn(text, isQuery), config.toolTimeoutMs)
 		} catch {
@@ -213,3 +204,7 @@ export async function embed(config: Config, text: string, isQuery: boolean): Pro
 	}
 	return null
 }
+
+/** For hooks, which run on every user message and have hookTimeoutMs for all of it. */
+export const embedInTime = (config: Config, text: string, isQuery: boolean): Promise<number[] | null> =>
+	withTimeout(embed(config, text, isQuery, false), config.hookTimeoutMs)

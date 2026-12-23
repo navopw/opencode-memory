@@ -76,7 +76,7 @@ it.
 
 The first start downloads the default search model, about 470 MB, from Hugging
 Face. This can take a few minutes. Until it is there, memories are found by
-keyword only, and saving one can wait for the download. With the model, the
+keyword only, and searching for one can wait for the download. With the model, the
 plugin takes 1 to 1.5 GB in `~/.cache/opencode/`.
 
 To check the installation, ask OpenCode to list its memory tools. It should name

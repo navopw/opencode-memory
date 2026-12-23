@@ -62,6 +62,8 @@ All notable changes to this project are documented here. The format follows
   the search model is on disk. It waits for the model for about a second, at most
   `hookTimeoutMs`. Until now it was matched on keywords alone. A download is still
   not waited for.
+- Saving a memory no longer waits for the search model to be downloaded. On the
+  first start it was written only after that, and lost if OpenCode was closed.
 - An embedder process that timed out before it was asked anything no longer counts
   as a crash, which switched to keyword search for five minutes.
 - Several OpenCode windows starting at once download the search model once, not
