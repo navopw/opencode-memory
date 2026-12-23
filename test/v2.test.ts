@@ -4,7 +4,6 @@ import * as os from "node:os"
 import * as path from "node:path"
 import plugin from "../src/index.ts"
 import { embed, holdEmbedder, isEmbedderReady, resetEmbedders } from "../src/embedding.ts"
-import { clearPromptCache } from "../src/prompt.ts"
 import { clearStoreCache, globalPath, legacyProjectPath } from "../src/store.ts"
 import { worktreeOf } from "../src/v2.ts"
 import type { V2Context, V2Message, V2Prompt, V2Request, V2Tool } from "../src/v2-types.ts"
@@ -28,12 +27,14 @@ afterEach(() => {
 	resetEmbedders()
 	while (dirs.length) fs.rmSync(dirs.pop()!, { recursive: true, force: true })
 	clearStoreCache()
-	clearPromptCache()
 })
 
 /** Stands in for OpenCode 2: collects what the plugin registers and plays it back. */
 async function load(config: ReturnType<typeof tmpConfig>, directory = tmpDir()) {
-	const hooks = new Map<string, (event: any) => Promise<void> | void>()
+	const hooks = new Map<string, ((event: any) => Promise<void> | void)[]>()
+	const run = async (name: string, event: unknown) => {
+		for (const hook of hooks.get(name) ?? []) await hook(event)
+	}
 	const tools = new Map<string, V2Tool>()
 	const registration = Promise.resolve({ dispose: async () => {} })
 	const host = {
@@ -41,7 +42,7 @@ async function load(config: ReturnType<typeof tmpConfig>, directory = tmpDir()) 
 		options: { dir: config.dir, embeddingModel: config.embeddingModel },
 		session: {
 			hook: (name: string, callback: (event: any) => void) => {
-				hooks.set(name, callback)
+				hooks.set(name, [...(hooks.get(name) ?? []), callback])
 				return registration
 			},
 		},
@@ -63,13 +64,13 @@ async function load(config: ReturnType<typeof tmpConfig>, directory = tmpDir()) 
 		/** Admits a prompt and returns the message OpenCode would store for it. */
 		prompt: async (text: string, sessionID: string, metadata?: Record<string, unknown>): Promise<V2Message> => {
 			const event: V2Prompt = { sessionID, prompt: { text }, metadata }
-			await hooks.get("prompt")!(event)
+			await run("prompt", event)
 			expect(event.prompt.text).toBe(text)
 			return { role: "user", content: [{ type: "text", text }], metadata: event.metadata }
 		},
-		request: async (messages: V2Message[], name = "context"): Promise<V2Request> => {
-			const event: V2Request = { system: [{ type: "text", text: "base" }], messages }
-			await hooks.get(name)!(event)
+		request: async (messages: V2Message[], name = "context", sessionID = "ses_test"): Promise<V2Request> => {
+			const event: V2Request = { sessionID, system: [{ type: "text", text: "base" }], messages }
+			await run(name, event)
 			return event
 		},
 	}
@@ -84,6 +85,20 @@ describe("entry point", () => {
 		expect(plugin.id).toBe("opencode-memory")
 		expect(typeof plugin.server).toBe("function")
 		expect(typeof plugin.setup).toBe("function")
+	})
+
+	test("leaves the process it is loaded into alone", () => {
+		// Regression: a dependency replaced process.emit, process.reallyExit and
+		// fs.close in OpenCode, and listened to its signals.
+		const entry = path.join(import.meta.dir, "..", "src", "index.ts")
+		const script = `
+			import fs from "node:fs"
+			const state = () => [process.emit, process.reallyExit, fs.close, fs.closeSync, process.listenerCount("SIGTERM")]
+			const before = state()
+			await import(${JSON.stringify(entry)})
+			process.stdout.write(String(state().every((value, i) => value === before[i])))
+		`
+		expect(Bun.spawnSync([process.execPath, "-e", script]).stdout.toString()).toBe("true")
 	})
 })
 
@@ -179,7 +194,8 @@ describe("hooks", () => {
 
 		const first = (await host.request([stored])).messages
 		expect(texts(first[0])[0]).toBe(QUESTION)
-		expect(texts(first[0])[1]).toContain("<memory-context>")
+		// OpenCode can join the parts into one string.
+		expect(texts(first[0]).join("")).toContain(`${QUESTION}\n\n<memory-context>`)
 
 		const next = await host.prompt(QUESTION, "ses_keep")
 		const second = (await host.request([stored, { role: "assistant", content: [] }, next])).messages
@@ -197,6 +213,21 @@ describe("hooks", () => {
 		before.cleanup()
 		const after = await load(config, before.directory)
 		expect((await after.prompt(QUESTION, "ses_reload")).metadata).toBeUndefined()
+	})
+
+	test("show a memory again after compaction removed the message it was added to", async () => {
+		const config = freshConfig()
+		useBrokenEmbedder(config)
+		writeStore(globalPath(config.dir), [deploys()])
+		const host = await load(config)
+
+		const first = await host.prompt(QUESTION, "ses_compact")
+		expect(first.metadata).toBeDefined()
+		expect((await host.prompt(QUESTION, "ses_compact")).metadata).toBeUndefined()
+		await host.request([first], "compaction", "ses_other")
+		expect((await host.prompt(QUESTION, "ses_compact")).metadata).toBeUndefined()
+		await host.request([first], "compaction", "ses_compact")
+		expect((await host.prompt(QUESTION, "ses_compact")).metadata).toBeDefined()
 	})
 
 	test("nudge towards memory_save when the user asks to remember something", async () => {

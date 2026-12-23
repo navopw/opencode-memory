@@ -1,8 +1,9 @@
 import { DEFAULTS, embeddingSignature, profileFor, type Config } from "../src/config.ts"
 import { embed, resetEmbedders } from "../src/embedding.ts"
-import { score, tokenize } from "../src/scoring.ts"
+import { queryParts, score, selectMemories, tokenize } from "../src/scoring.ts"
 import type { Memory } from "../src/types.ts"
-import { CORPUS, QUERIES, type QueryKind } from "./dataset.ts"
+import { CORPUS, QUERIES, type BenchMemory, type QueryKind } from "./dataset.ts"
+import { FIELD_CORPUS, FIELD_QUERIES, type FieldKind } from "./field.ts"
 
 const K = 5
 
@@ -38,6 +39,43 @@ type Row = {
 	noiseAtBest: number
 	sim: { relevant: number; irrelevant: number }
 	embedMs: number
+	field: FieldRow
+}
+
+const toMemory = (config: Config, m: BenchMemory, vector: number[] | null): Memory => ({
+	id: m.id,
+	content: m.content,
+	type: m.type,
+	tags: m.tags,
+	pinned: false,
+	createdAt: 0,
+	updatedAt: 0,
+	embedding: vector ?? [],
+	embeddingModel: vector ? embeddingSignature(config) : null,
+})
+
+type FieldRow = Record<FieldKind, { found: number; relevant: number; noisy: number; negatives: number }>
+
+/** Exactly what the message hook would add, at the default threshold. */
+async function evaluateField(config: Config, memories: Memory[], useVectors: boolean): Promise<FieldRow> {
+	const embedIf = (text: string, isQuery: boolean) => (useVectors ? embed(config, text, isQuery) : null)
+	const all = [...memories]
+	for (const m of FIELD_CORPUS) all.push(toMemory(config, m, await embedIf(m.content, false)))
+
+	const row = {} as FieldRow
+	for (const { q, kind, relevant } of FIELD_QUERIES) {
+		const queries = []
+		for (const part of queryParts(q)) queries.push({ vector: await embedIf(part, true), tokens: tokenize(part, true) })
+		const added = selectMemories(config, all.map((m) => ({ m })), queries).map(({ m }) => m.id)
+		const cell = (row[kind] ??= { found: 0, relevant: 0, noisy: 0, negatives: 0 })
+		cell.relevant += relevant.length
+		cell.found += relevant.filter((id) => added.includes(id)).length
+		if (!relevant.length) {
+			cell.negatives++
+			if (added.length) cell.noisy++
+		}
+	}
+	return row
 }
 
 async function evaluate(c: Candidate): Promise<Row | null> {
@@ -52,17 +90,7 @@ async function evaluate(c: Candidate): Promise<Row | null> {
 			console.error(`  ! ${c.label}: failed to embed, skipping`)
 			return null
 		}
-		memories.push({
-			id: m.id,
-			content: m.content,
-			type: m.type,
-			tags: m.tags,
-			pinned: false,
-			createdAt: 0,
-			updatedAt: 0,
-			embedding: vector ?? [],
-			embeddingModel: vector ? embeddingSignature(config) : null,
-		})
+		memories.push(toMemory(config, m, vector))
 	}
 
 	const scoredQueries: { relevant: string[]; kind: QueryKind; ranked: { id: string; s: number }[] }[] = []
@@ -147,6 +175,7 @@ async function evaluate(c: Candidate): Promise<Row | null> {
 		noiseAtBest: best.noise,
 		sim: { relevant: relSum / relN, irrelevant: irrSum / irrN },
 		embedMs,
+		field: await evaluateField(config, memories, useVectors),
 	}
 }
 
@@ -191,6 +220,17 @@ for (const r of rows) {
 		`  ${r.label.padEnd(38)} relevant ${r.sim.relevant.toFixed(3)}  irrelevant ${r.sim.irrelevant.toFixed(3)}  gap ${(r.sim.relevant - r.sim.irrelevant).toFixed(3)}`,
 	)
 }
+const kinds: FieldKind[] = ["everyday", "german", "long", "language"]
+console.log("\nordinary messages at the default threshold (memories found, messages that get a wrong one):")
+console.log(line(["model", ...kinds.flatMap((kind) => [kind.slice(0, 8), ""])]))
+for (const r of rows) {
+	const cells = kinds.flatMap((kind) => {
+		const { found, relevant, noisy, negatives } = r.field[kind]
+		return [relevant ? `${found}/${relevant}` : "-", `${noisy}/${negatives}`]
+	})
+	console.log(line([r.label, ...cells]))
+}
+
 const negativeCount = QUERIES.filter((q) => q.kind === "negative").length
 console.log(
 	`\nnoise = share of the ${negativeCount} nonsense queries that would still inject something at the best threshold.`,

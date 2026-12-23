@@ -30,7 +30,7 @@ export type V2Message = {
 	readonly metadata?: Record<string, unknown>
 }
 
-export type V2Request = { system: V2TextPart[]; messages: V2Message[] }
+export type V2Request = { readonly sessionID: string; system: V2TextPart[]; messages: V2Message[] }
 
 export type V2Tool = {
 	readonly name: string

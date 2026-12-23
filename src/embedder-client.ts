@@ -19,12 +19,14 @@ export type Embedder = { embed: EmbedFn; kill: () => void }
 
 export type EmbedderEvents = {
 	onWarn: (message: string) => void
+	/** The model is not on this machine yet, so loading it can take minutes. */
+	onDownload: () => void
 	/**
 	 * Fired once when the worker is gone, so the caller can drop and respawn it.
-	 * `served` is false if it never answered a request, which distinguishes a
-	 * worker that crashed from one that simply timed out while idle.
+	 * `crashed` is true if it left without ever answering a request it was given.
+	 * A worker that was never asked anything has simply timed out while idle.
 	 */
-	onExit: (served: boolean) => void
+	onExit: (crashed: boolean) => void
 }
 
 /**
@@ -94,10 +96,12 @@ export function startEmbedder(
 	let alive = true
 	let stderr = ""
 	let served = false
+	let unanswered = false
 
 	const kill = () => {
 		if (!alive) return
 		alive = false
+		unanswered = pending.size > 0
 		for (const { reject } of pending.values()) reject(new Error("the embedder process went away"))
 		pending.clear()
 		// SIGKILL, not SIGTERM: a graceful exit would unwind ONNX through NAPI.
@@ -160,6 +164,7 @@ export function startEmbedder(
 				events.onWarn(`the embedder could not load ${config.embeddingModel}: ${message.error}`)
 				return settle(null)
 			}
+			if (message.downloading) return events.onDownload()
 			if (typeof message.id !== "number") return
 			const waiter = pending.get(message.id)
 			if (!waiter) return
@@ -195,7 +200,7 @@ export function startEmbedder(
 			settle(null)
 			if (notified) return
 			notified = true
-			events.onExit(served)
+			events.onExit(unanswered && !served)
 		}
 
 		child.on("error", (e) => gone(`the embedder process failed: ${e}`))

@@ -76,8 +76,8 @@ it.
 
 The first start downloads the default search model, about 470 MB, from Hugging
 Face. This can take a few minutes. Until it is there, memories are found by
-keyword only, and saving one can wait for the download. With the model, the
-plugin takes 1 to 1.5 GB in `~/.cache/opencode/`.
+keyword only. With the model, the plugin takes 1 to 1.5 GB in
+`~/.cache/opencode/`.
 
 To check the installation, ask OpenCode to list its memory tools. It should name
 `memory_save`, `memory_recall`, `memory_list`, `memory_update` and
@@ -129,8 +129,6 @@ all of them.
 
 - **Memories are the same.** Both versions use the same files, so you can switch
   back and forth, or run both at once.
-- **Tool arguments** are checked by OpenCode 2 before a tool runs. A call with an
-  unknown `type`, for example, is refused with an explanation.
 - **Added memories** are not shown in the transcript in either version. OpenCode 2
   keeps them in the metadata of your message.
 - **The embedder process** that runs the search model belongs to the OpenCode 2

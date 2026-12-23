@@ -38,9 +38,10 @@ export type Config = {
 	hookTimeoutMs: number
 	toolTimeoutMs: number
 	/**
-	 * How long a tool call may wait for the model itself to load. Kept separate
-	 * from toolTimeoutMs because the first load downloads weights, which takes
-	 * far longer than any inference and would otherwise look like a failure.
+	 * How long a tool call may wait for the model to be loaded from disk. Kept
+	 * separate from toolTimeoutMs because that can take far longer than any
+	 * inference and would otherwise look like a failure. Nothing waits for a
+	 * download.
 	 */
 	modelLoadTimeoutMs: number
 	/** After a failed embedder load, wait this long before retrying. */
@@ -181,6 +182,17 @@ export const REMEMBER_PATTERN = /\b(remember|don'?t forget|do not forget|note to
 // inflate the keyword boost.
 export const STOPWORDS = new Set(
 	"the and or but if then else when where why how what which who whom this that these those am is are was were be been being have has had having do does did doing will would shall should can could may might must of at by for with about into through during before after to from up down in out on off over under again once here there all any both each few more most other some such no nor not only own same so than too very just you your he him his she her it its they them their we us our me my as an".split(
+		" ",
+	),
+)
+
+/**
+ * German function words, spelled as tokenize() returns them. They only do not
+ * count where shared words alone decide: next to a vector they hint that memory
+ * and message are in the same language, and the ranking is better with them.
+ */
+export const GERMAN_STOPWORDS = new Set(
+	"aber alle allem allen aller alles als also andere anderen auch auf aus bei beim bin bis bist bitte da dabei dafur damit danach dann daran darauf darf das dass dazu dein deine deinen dem den denn der des dessen die dies diese diesem diesen dieser dieses dir doch dort durch ein eine einem einen einer eines einfach einmal etwas euch euer eure fuer fur ganz gar gegen gerade gibt habe haben hat hatte hatten hier hin hinter ich ihm ihn ihnen ihr ihre ihrem ihren ihrer immer ins ist jede jedem jeden jeder jedes jetzt kann kannst kein keine keinem keinen keiner koennen konnen konnt konnte lass machen mal man mehr mein meine meinen mich mir mit moechte mochte mochten muss muessen mussen nach nein nicht nichts noch nun nur oder ohne sehr sein seine seinem seinen seiner seit sich sie sind sogar soll sollen sollte sondern sonst ueber uber und uns unser unsere unserem unseren unter viel vom von vor wann war waren warum was weil welche welchem welchen welcher welches wenn wer werde werden wie wieder will wir wird wirst wurde wurden zum zur zwar zwischen".split(
 		" ",
 	),
 )

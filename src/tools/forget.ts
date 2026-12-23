@@ -1,7 +1,8 @@
 import { tool } from "@opencode-ai/plugin"
 import type { PluginContext } from "../context.ts"
-import { findMemory, oneLine } from "../memories.ts"
+import { droppedRecords, findMemory, oneLine } from "../memories.ts"
 import { updateStore } from "../store.ts"
+import { droppedNote } from "./shared.ts"
 
 export const forgetTool = ({ config }: PluginContext) =>
 	tool({
@@ -12,7 +13,8 @@ export const forgetTool = ({ config }: PluginContext) =>
 		async execute(args, ctx) {
 			try {
 				const found = findMemory(config, ctx.worktree, args.id)
-				if (!found) return `No memory with id ${args.id}.`
+				if (!found)
+					return `No memory with id ${args.id}.${droppedNote(droppedRecords(config, ctx.worktree, "all"))}`
 				const forgotten = updateStore(found.file, config, (data) => {
 					const current = data.memories.find((m) => m.id === args.id)
 					if (!current) return null

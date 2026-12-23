@@ -51,7 +51,8 @@ export const v2Tools = (ctx: PluginContext): V2Tool[] =>
 const withMemories = (message: V2Message): V2Message => {
 	const blocks = message.metadata?.[METADATA_KEY]
 	if (message.role !== "user" || !Array.isArray(blocks)) return message
-	const parts = blocks.filter((text) => typeof text === "string").map((text) => ({ type: "text", text }))
+	// For some providers OpenCode joins the parts into one text, without a break.
+	const parts = blocks.filter((text) => typeof text === "string").map((text) => ({ type: "text", text: `\n\n${text}` }))
 	return { ...message, content: [...message.content, ...parts] }
 }
 
@@ -76,6 +77,7 @@ export async function setup(host: V2Context): Promise<() => void> {
 	// Compaction and generate requests repeat the conversation, so they need the
 	// same text to hit the same prompt cache.
 	for (const name of ["context", "compaction", "generate"] as const) await host.session.hook(name, addMemories)
+	await host.session.hook("compaction", ({ sessionID }) => injector.sessionCompacted(sessionID))
 
 	const tools = v2Tools(ctx)
 	await host.tool.transform((editor) => {

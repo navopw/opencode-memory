@@ -48,7 +48,9 @@ which crashed it on exit.
 One per running OpenCode is expected. It holds the search model and uses more than
 1 GB of memory. It ends with OpenCode, and after `embedderIdleMs` without a
 request. OpenCode 2 keeps a background server after the terminal is closed;
-`opencode service stop` ends the server and the embedder.
+`opencode service stop` ends the server and the embedder. During the first start
+one process finishes the download of the model after OpenCode was closed, and
+then ends.
 
 ## A memory store is busy
 
@@ -59,5 +61,7 @@ no OpenCode is running.
 ## A store is damaged
 
 If single records are damaged, they are skipped, and the original file is kept as
-`<store>.corrupt` before the next write. If the whole file cannot be read, it is
-never overwritten: repair or restore the JSON file yourself.
+`<store>.corrupt` before the next write, or as `<store>.corrupt-2` and so on if
+that name is taken. If the whole file cannot be read, it is never overwritten:
+repair or restore the JSON file yourself. The other store keeps working, and the
+tools name the file with the problem.

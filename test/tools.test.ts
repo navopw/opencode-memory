@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import * as fs from "node:fs"
-import { embeddingSignature } from "../src/config.ts"
-import { clearStoreCache, globalPath, loadStore, projectPath } from "../src/store.ts"
+import { embeddingSignature, type Config } from "../src/config.ts"
+import { coreBlock } from "../src/prompt.ts"
+import { clearStoreCache, globalPath, loadStore, projectIdPath, projectPath } from "../src/store.ts"
 import { createTools } from "../src/tools/index.ts"
 import { cleanup, ctxFor, memory, toolCtx, tmpConfig, useBrokenEmbedder, useEmbedder, writeStore } from "./helpers.ts"
 
@@ -28,6 +29,27 @@ function setup(overrides: Parameters<typeof tmpConfig>[0] = {}, embedder: "ok" |
 	}
 	return { config, worktree, call }
 }
+
+describe("arguments", () => {
+	test("outside the schema are refused, because OpenCode 1 does not check them", async () => {
+		// Regression: these were reported as saved, and dropped as damaged records
+		// the next time the store was read.
+		const { config, worktree, call } = setup()
+		for (const wrong of [{ type: "rule" }, { tags: "a,b" }, { pinned: "true" }, { scope: "user" }]) {
+			const answer = await call("memory_save", { content: "Prefers tabs", ...wrong } as never)
+			expect(answer).toContain("Invalid arguments")
+			expect(answer).toContain(Object.keys(wrong)[0])
+		}
+		expect(loadStore(projectPath(config, worktree), config).data.memories).toHaveLength(0)
+	})
+
+	test("that are null count as not given", async () => {
+		const { call } = setup()
+		const saved = await call("memory_save", { content: "Prefers tabs", type: null, tags: null, scope: null } as never)
+		expect(saved).toContain("Saved project memory")
+		expect(await call("memory_list", { type: null, limit: null } as never)).toContain("Prefers tabs")
+	})
+})
 
 describe("memory_save", () => {
 	test("saves, then finds it again through memory_recall", async () => {
@@ -75,6 +97,21 @@ describe("memory_save", () => {
 		expect(loadStore(projectPath(config, worktree), config).data.memories).toHaveLength(1)
 	})
 
+	test("refuses for a project what is already known everywhere, but not the other way round", async () => {
+		for (const embedder of ["ok", "broken"] as const) {
+			const { call } = setup({}, embedder)
+			await call("memory_save", { content: "Prefers dark mode", scope: "global" })
+			const refused = await call("memory_save", { content: "Prefers dark mode" })
+			expect(refused).toContain("similar global memory")
+			// Not to "revise" it: that would change it for every other project too.
+			expect(refused).not.toContain("memory_update")
+			expect(refused).toContain("force=true")
+
+			await call("memory_save", { content: "Uses tabs" })
+			expect(await call("memory_save", { content: "Uses tabs", scope: "global" })).toContain("Saved global memory")
+		}
+	})
+
 	test("force overrides the near-duplicate check", async () => {
 		const { config, worktree, call } = setup()
 
@@ -91,6 +128,15 @@ describe("memory_save", () => {
 		const saved = await call("memory_save", { content: "Prefers tabs" })
 		expect(saved).toContain("embedder unavailable")
 		expect(loadStore(projectPath(config, worktree), config).data.memories[0].embeddingModel).toBeNull()
+	})
+
+	test("points out that a long pinned memory is cut off", async () => {
+		const { call } = setup()
+		const content = `Never push to main ${"or to a release branch ".repeat(8)}unless asked`
+		const saved = await call("memory_save", { content, pinned: true })
+		expect(saved).toContain("first 140 characters")
+		const id = saved.match(/memory (\S+):/)![1]
+		expect(await call("memory_update", { id, content: "Never push to main unless asked" })).not.toContain("first 140")
 	})
 
 	test("rejects whitespace-only content", async () => {
@@ -114,6 +160,17 @@ describe("memory_recall", () => {
 		expect(stored.embedding.length).toBeGreaterThan(0)
 	})
 
+	test("still answers when the store cannot be written", async () => {
+		// Regression: re-embedding needs the write lock, and a search failed
+		// whenever another process held it or the folder was read-only.
+		const { config, call } = setup()
+		const file = globalPath(config.dir)
+		writeStore(file, [memory({ content: "Deploys run on Buildkite", embedding: [], embeddingModel: null })])
+		fs.writeFileSync(`${file}.lock`, "")
+
+		expect(await call("memory_recall", { query: "deploys run on buildkite" })).toContain("Buildkite")
+	})
+
 	test("filters by type, tag and scope", async () => {
 		const { call } = setup()
 		await call("memory_save", { content: "Prefers tabs", type: "preference", tags: ["style"], scope: "global" })
@@ -123,6 +180,22 @@ describe("memory_recall", () => {
 		expect(await call("memory_recall", { query: "tabs bun", type: "preference" })).not.toContain("Bun as the")
 		expect(await call("memory_recall", { query: "tabs bun", tag: "tooling" })).toContain("Bun as the")
 		expect(await call("memory_recall", { query: "tabs bun", scope: "global" })).not.toContain("Bun as the")
+	})
+
+	test("shows a long memory exactly as stored, so it can be updated without loss", async () => {
+		const { call } = setup()
+		const content = `Release steps:\n${"- do the next thing\n".repeat(40)}- announce it`
+		await call("memory_save", { content })
+		expect(await call("memory_recall", { query: "do the next thing" })).toContain(JSON.stringify(content))
+		expect(await call("memory_save", { content: `${content}!` })).toContain(JSON.stringify(content))
+	})
+
+	test("finds a word in a long memory that is about many things", async () => {
+		// The vector of a long text is close to nothing in particular.
+		const { call } = setup()
+		const other = Array.from({ length: 80 }, (_, i) => `topic${i}`).join(" ")
+		await call("memory_save", { content: `${other} grafana port 3300` })
+		expect(await call("memory_recall", { query: "grafana" })).toContain("3300")
 	})
 
 	test("reports a clean miss rather than unrelated results", async () => {
@@ -140,8 +213,40 @@ describe("memory_recall", () => {
 		fs.writeFileSync(file, JSON.stringify(raw))
 		clearStoreCache()
 
-		expect(await call("memory_recall", { query: "bun" })).toContain("failed validation")
+		expect(await call("memory_recall", { query: "bun" })).toContain("could not be read")
 	})
+})
+
+describe("a store that cannot be read", () => {
+	const damage = {
+		"an invalid project marker": (config: Config, worktree: string) => {
+			projectPath(config, worktree, true)
+			fs.writeFileSync(projectIdPath(worktree), "<<<<<<< HEAD")
+		},
+		"a project store that is not JSON": (config: Config, worktree: string) => {
+			writeStore(projectPath(config, worktree, true), [])
+			fs.writeFileSync(projectPath(config, worktree), "{ broken")
+		},
+	}
+
+	for (const [name, apply] of Object.entries(damage)) {
+		test(`leaves global memories usable: ${name}`, async () => {
+			// Regression: one unreadable store used to fail every tool and hook.
+			const { config, worktree, call } = setup()
+			const saved = await call("memory_save", { content: "Prefers tabs", scope: "global" })
+			const id = saved.match(/memory (\S+):/)![1]
+			apply(config, worktree)
+
+			expect(coreBlock(config, worktree)).toContain("Prefers tabs")
+			for (const answer of [await call("memory_recall", { query: "prefers tabs" }), await call("memory_list", {})]) {
+				expect(answer).toContain(id)
+				expect(answer).toContain("project memories cannot be read")
+			}
+			expect(await call("memory_update", { id: "nope", pinned: true })).toContain("project memories cannot be read")
+			expect(await call("memory_forget", { id })).toContain("Forgot global memory")
+			expect(await call("memory_save", { content: "Uses Bun" })).toContain("Failed to save")
+		})
+	}
 })
 
 describe("memory_list", () => {
@@ -162,6 +267,14 @@ describe("memory_list", () => {
 		for (const n of [1, 2, 3]) await call("memory_save", { content: `Fact number ${n} about the system` })
 		const listed = await call("memory_list", { limit: 2 })
 		expect(listed.split("\n").filter((l) => l.startsWith("- "))).toHaveLength(2)
+		expect(listed).toContain("newest 2 of 3")
+		expect(await call("memory_list", {})).not.toContain("newest")
+	})
+
+	test("does not call a store empty when only the filter matches nothing", async () => {
+		const { call } = setup()
+		await call("memory_save", { content: "Uses Bun" })
+		expect(await call("memory_list", { type: "todo" })).toContain("No memories match this filter")
 	})
 })
 

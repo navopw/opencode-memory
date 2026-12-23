@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import * as fs from "node:fs"
 import * as path from "node:path"
-import { clearPromptCache, coreBlock } from "../src/prompt.ts"
+import { coreBlock } from "../src/prompt.ts"
 import { clearStoreCache, globalPath, projectPath } from "../src/store.ts"
 import { cleanup, memory, tmpConfig, writeStore } from "./helpers.ts"
 
@@ -15,7 +15,6 @@ const freshConfig = (...args: Parameters<typeof tmpConfig>) => {
 afterEach(() => {
 	while (configs.length) cleanup(configs.pop()!)
 	clearStoreCache()
-	clearPromptCache()
 })
 
 describe("core block", () => {
@@ -84,7 +83,6 @@ describe("core block", () => {
 		expect(coreBlock(config, first)).toContain("first project")
 		expect(coreBlock(config, second)).toContain("second project")
 		expect(coreBlock(config, second)).not.toContain("first project")
-		// And back again, to prove the cache is keyed and not a single slot.
 		expect(coreBlock(config, first)).not.toContain("second project")
 	})
 

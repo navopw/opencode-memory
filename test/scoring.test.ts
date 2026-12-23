@@ -1,5 +1,16 @@
 import { describe, expect, test } from "bun:test"
-import { cosine, diversify, isComparable, isRelevant, keywordHits, score, stem, tokenize } from "../src/scoring.ts"
+import {
+	cosine,
+	diversify,
+	isComparable,
+	isRelevant,
+	keywordHits,
+	queryParts,
+	score,
+	selectMemories,
+	stem,
+	tokenize,
+} from "../src/scoring.ts"
 import { memory, tmpConfig, TEST_SIGNATURE } from "./helpers.ts"
 
 const config = tmpConfig()
@@ -7,6 +18,23 @@ const config = tmpConfig()
 describe("tokenizing", () => {
 	test("drops short tokens and stopwords, and de-duplicates", () => {
 		expect(tokenize("The user is a user of pnpm", true)).toEqual(["user", "pnpm"])
+	})
+
+	test("finds words in every script, with or without accents", () => {
+		// Regression: everything but a-z and 0-9 was dropped, so a memory in Russian
+		// or Japanese could never be found by keyword.
+		expect(tokenize("Übersetzungen prüfen")).toEqual(["ubersetzungen", "prufen"])
+		expect(tokenize("отступы в четыре пробела")).toEqual(["отступы", "четыре", "пробела"])
+		for (const [memoryText, question] of [
+			["Las facturas se envían por correo", "como se envian las facturas"],
+			["Сервер базы данных находится во Франкфурте", "где находится сервер"],
+			["レビューは必ず二人の承認が必要です", "レビューには何人の承認が必要ですか"],
+			["接口文档放在 docs 目录，用pnpm安装", "接口文档 pnpm"],
+			["배포는 매주 화요일 오전에만 진행합니다", "배포 화요일"],
+		])
+			expect(keywordHits(memory({ content: memoryText, tags: [] }), tokenize(question, true))).toBeGreaterThan(1)
+		// Endings shared by half of all Japanese sentences are not words.
+		expect(keywordHits(memory({ content: "必要です", tags: [] }), tokenize("元気ですか"))).toBe(0)
 	})
 
 	test("stems plurals and common suffixes without over-reaching", () => {
@@ -72,6 +100,43 @@ describe("relevance", () => {
 		const missing = memory({ embedding: [] })
 		expect(config.keywordMinHits).toBe(2)
 		expect(isRelevant(config, missing, 0, [1, 0], ["pnpm"])).toBe(true)
+	})
+})
+
+describe("relevance without a vector", () => {
+	const matches = (content: string, question: string) => {
+		const m = memory({ content, tags: [], embedding: [] })
+		return isRelevant(config, m, 0, null, tokenize(question, true))
+	}
+
+	test("does not count German function words", () => {
+		const rule = "Am Freitag wird nicht mehr ausgerollt, das ist mit dem Team so abgesprochen"
+		expect(matches(rule, "das ist mir zu kompliziert, geht das nicht auch mit weniger Code")).toBe(false)
+		expect(matches(rule, "wird am Freitag ausgerollt")).toBe(true)
+	})
+
+	test("asks for more shared words the longer the message is", () => {
+		const rule = "Deploys use the staging cluster"
+		expect(matches(rule, "staging cluster?")).toBe(true)
+		const story = Array.from({ length: 60 }, (_, i) => `word${i}`).join(" ")
+		expect(matches(rule, `${story} staging cluster`)).toBe(false)
+	})
+})
+
+describe("long messages", () => {
+	const paste = "    at renderRootSync (/app/node_modules/react-dom/index.js:27358:7)\n".repeat(20)
+
+	test("are also searched by their first and last line", () => {
+		expect(queryParts("short")).toEqual(["short"])
+		expect(queryParts(`why does this fail\n${paste}}\n`)[1]).toBe("why does this fail")
+		expect(queryParts(`${paste}\nwhere do deploys go first\n}\n`)[2]).toBe("where do deploys go first")
+		expect(queryParts("\n".repeat(2000))).toHaveLength(1)
+	})
+
+	test("add a memory once, however many parts it matches", () => {
+		const m = memory({ embedding: [] })
+		const query = { vector: null, tokens: ["pnpm", "package"] }
+		expect(selectMemories(config, [{ m }], [query, query, query])).toEqual([{ m }])
 	})
 })
 

@@ -8,7 +8,7 @@ import * as os from "node:os"
 import * as path from "node:path"
 import { strict as assert } from "node:assert"
 import { DEFAULTS, embeddingSignature } from "../src/config.ts"
-import { resetEmbedders } from "../src/embedding.ts"
+import { embed, resetEmbedders } from "../src/embedding.ts"
 import { createHooks } from "../src/hooks.ts"
 import { createTools } from "../src/tools/index.ts"
 import { loadStore, projectPath } from "../src/store.ts"
@@ -28,6 +28,9 @@ try {
 	console.log(`model: ${config.embeddingModel}`)
 	console.log(`pooling: ${config.pooling}  injectThreshold: ${config.injectThreshold}`)
 	console.log(`signature: ${embeddingSignature(config)}\n`)
+
+	// The tools do not wait for a download, and CI starts without the model.
+	assert(await embed(config, "warm up", false))
 
 	console.log(await call("memory_save", { content: "This project uses pnpm as its package manager" }))
 	console.log(await call("memory_save", { content: "Deployments go to the staging cluster first" }))

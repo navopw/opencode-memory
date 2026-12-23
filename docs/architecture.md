@@ -39,14 +39,14 @@ need [Install](install.md) and [Tools](tools.md).
 +-----------------------+     +-----------------------+    |
 | New user message      |---->| Message hook          |    |
 +-----------------------+     |                       |    |
-                              | 1. Embed query if the |
-                              |    model is resident  |    |
+                              | 1. Embed query, wait  |
+                              |    briefly for model  |    |
                               | 2. Score both stores  |    |
                               | 3. Diversify matches  |    |
                               | 4. Select up to 5     |----+
                               +-----------+-----------+
                                           |
-                              Model not resident, or
+                              No model in time, or
                               memory has no vector?
                                           |
                                           v
@@ -70,16 +70,18 @@ need [Install](install.md) and [Tools](tools.md).
 
 The system prompt hook adds a compact, stable index of pinned and recent
 memories. This gives the model standing preferences and a small overview
-without searching the complete store on every turn. The text is cached on store
-mtimes so it stays byte-identical between turns and does not invalidate prompt
-caching upstream.
+without searching the complete store on every turn. The text depends on the
+stored memories only, so it stays byte-identical between turns and does not
+invalidate prompt caching upstream.
 
 The message hook separately searches both scopes for the current user message.
-It injects matching, unpinned memories as an extra text part inside a
-`<memory-context>` block. Entries are JSON-quoted and explicitly marked as user
-data, not instructions. A memory is not injected into the same session again
-for eight turns; because injected parts stay in the session transcript, this
-prevents repeated entries rather than reducing the tokens already sent.
+It injects the matching ones as an extra text part inside a `<memory-context>`
+block, except for pinned memories that the system prompt already shows in full.
+Entries are JSON-quoted and explicitly marked as user data, not instructions. A
+memory is not injected into the same session again for eight turns; because
+injected parts stay in the session transcript, this prevents repeated entries
+rather than reducing the tokens already sent. After a session is compacted, those
+parts are gone and the count starts again.
 
 When a message contains phrases such as "remember" or "do not forget", the
 plugin also adds a hidden reminder that asks the model to consider using
@@ -95,6 +97,7 @@ OpenCode. Two thin adapters connect it, and the tools, to each major version:
 | --- | --- | --- |
 | Entry point | `server()` | `setup()` |
 | System block | `experimental.chat.system.transform` | `context`, `compaction` and `generate` hooks |
+| Compaction | `session.compacted` event | `compaction` hook |
 | Message | `chat.message` adds synthetic parts | `prompt` hook stores the texts in the message metadata, the three hooks above add them to the request |
 | Tools | `tool` map | `tool.transform`, with Code Mode off so the model can call them directly |
 | Project folder | `worktree` | `location.project.directory`, or `/` outside of git |
@@ -123,9 +126,9 @@ dependency for both versions because the tool schemas are built with it.
 
 ### Retrieval without a vector
 
-The model is loaded in the background and hooks never wait for it, so the first
-messages after a cold start are scored on keywords alone rather than stalling
-for the download.
+The model is loaded in the background. The message hook waits for it up to
+`hookTimeoutMs`, which is enough to load it from disk, but it never waits for a
+download: until the model is there, messages are scored on keywords alone.
 
 A memory can also lack a usable vector: it was saved during a model outage, or
 `embeddingModel` was changed since. Cosine similarity against such a memory is
@@ -140,19 +143,30 @@ memories are stored in `~/.config/opencode/memory/projects/`, keyed by the UUID
 in the worktree's local `.opencode/memory-id` marker. Keep this marker untracked
 by adding `.opencode/memory-id` to the project's `.gitignore`. It moves when the
 local folder is renamed or moved, but a fresh clone gets its own project memory
-store. Memory content remains outside the project. Existing canonical-path
-stores are migrated automatically on first access. New markers are created
-lazily when the first project memory is saved. If the worktree cannot be
-written, the plugin falls back to the canonical-path key.
+store. A copy of the ID is kept as `opencode-memory-id` in the git folder, because
+`git clean -fdx` deletes the marker, and a branch that contains one replaces it; it
+is restored from there. Memory content remains outside the project. Existing canonical-path stores are migrated
+automatically on first access. New markers are created lazily when the first
+project memory is saved. If the worktree cannot be written, the plugin falls back
+to the canonical-path key.
+
+A linked git worktree counts as a project of its own. A folder copied together
+with its marker shares the store of the original; delete the marker, and
+`opencode-memory-id` in the git folder, to separate them.
+
+The files can be edited by hand while no OpenCode is running. Set `embedding` to
+`[]` for a memory whose `content` you change: the vector describes the old text,
+and an empty one is filled again by itself.
 
 Writes take a lock file, are fsynced, and are renamed into place, so a crash or
 a second OpenCode window cannot interleave two updates.
 
 If individual records fail validation they are skipped rather than failing the
 whole store, the original file is copied to `<store>.corrupt` before the next
-write, and `memory_recall` and `memory_list` report how many were dropped.
-Problems affecting the whole file, such as invalid JSON or an unknown schema
-version, still raise an error and are never overwritten.
+write, and `memory_recall` and `memory_list` report the reason. A file that cannot
+be read as a whole, because of invalid JSON or an unknown schema version, is
+reported by the tools and never overwritten. The global and the project store are
+read separately, so one of them can fail alone.
 
 ## The embedder process
 
@@ -185,12 +199,17 @@ makes a standalone Bun executable behave as the bun CLI. A plain `bun` on
 If the worker cannot start, the failure is logged and retrieval falls back to
 keyword matching, the same degradation as a failed model download.
 
-Recovery distinguishes the two ways a worker can disappear. One that exits after
-answering requests, which is what the idle timeout looks like, is replaced on the
-next call; a tool call that raced the exit retries once rather than reporting a
-failure. One that exits without ever answering is treated as broken and held off
-by `embedderRetryMs`, so a worker that crashes on startup is not respawned, and
-does not reload the model, on every message.
+Recovery distinguishes the two ways a worker can disappear. One that has answered
+requests, or was never given one, has reached the idle timeout and is replaced on
+the next call; a tool call that raced the exit retries once rather than reporting
+a failure. One that leaves its first request unanswered is treated as broken and
+held off by `embedderRetryMs`, so a worker that crashes on startup is not
+respawned, and does not reload the model, on every message.
+
+Each OpenCode process has its own worker, and they can start together. A lock in
+the model folder lets one of them download the model while the others wait. That
+download is finished even if OpenCode quits, so that it does not start over with
+every short run.
 
 ## Source layout
 
@@ -200,13 +219,14 @@ src/
   config.ts       defaults, bounds, and option resolution
   context.ts      the context handed to hooks and tools
   types.ts        Memory and store types
-  store.ts        paths, validation, locking, atomic writes
+  store.ts        paths, project identity, validation, atomic writes
+  lock.ts         lock files, and recovering abandoned ones
   embedding.ts    model lifecycle and the two embed paths
   embedder-client.ts  spawns the embedder process and speaks its protocol
   embedder-worker.ts  the embedder process itself, never imported by the plugin
   scoring.ts      tokenizing, cosine, scoring, relevance, diversification
   memories.ts     cross-store queries and embedding backfill
-  prompt.ts       the cached system prompt block
+  prompt.ts       the system prompt block
   start.ts        the first steps both entry points share
   injection.ts    what goes into the system prompt and the messages
   hooks.ts        OpenCode 1 adapter: hooks
@@ -218,6 +238,7 @@ src/
 ```text
 bench/
   dataset.ts      labelled corpus and queries, English and German
+  field.ts        ordinary messages: follow-ups, pastes, other languages
   run.ts          scores models against it, sweeps the threshold
   smoke.ts        end-to-end check with the real default model
 ```

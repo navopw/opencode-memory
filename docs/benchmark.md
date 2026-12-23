@@ -19,6 +19,21 @@ all-MiniLM-L6-v2 (english only)          81%      74%    93%  100%   47% 0.53   
 `best t` is the threshold maximising F1, which is where each model's default
 `injectThreshold` comes from.
 
+A second table covers what people really send: short follow-ups, German messages,
+long pastes with a question before or after them, and ten more languages. It uses
+the default threshold and the selection of the message hook, and `bench/field.ts`
+holds its cases. Each cell shows the memories found, and the messages without a
+matching memory that get a wrong one.
+
+```
+model                                  everyday  german     long      language
+keyword only (no model)                0/12      2/4  0/8   5/8  2/6  15/16 0/5
+bge-small-en-v1.5                      0/12      2/4  3/8   6/8  2/6  15/16 0/5
+multilingual-e5-small                  0/12      3/4  6/8   7/8  6/6  15/16 0/5
+paraphrase-multilingual-MiniLM-L12     0/12      3/4  0/8   3/8  1/6  15/16 0/5
+all-MiniLM-L6-v2 (english only)        0/12      3/4  4/8   3/8  1/6  15/16 4/5
+```
+
 Three things this measures that are easy to get wrong:
 
 - **Keyword fallback is much worse than embeddings**, 75% against 87% recall. It
@@ -33,4 +48,4 @@ Three things this measures that are easy to get wrong:
 `bun run smoke` is a faster end-to-end check against the real default model,
 useful after changing the model or its profile.
 
-The table was last reproduced with 0.5.0 on 2026-12-23.
+Both tables were last reproduced on 2026-12-23, the first one also with 0.5.0.

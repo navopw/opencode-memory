@@ -2,10 +2,10 @@ import { tool } from "@opencode-ai/plugin"
 import type { PluginContext } from "../context.ts"
 import { embed } from "../embedding.ts"
 import { backfill, collect, droppedRecords } from "../memories.ts"
-import { diversify, isRelevant, keywordHits, score, tokenize } from "../scoring.ts"
+import { contentWords, diversify, keywordHits, matchesKeywords, score, tokenize } from "../scoring.ts"
 import { droppedNote, embedderNote, formatMemory, scopeFilterSchema, typeSchema } from "./shared.ts"
 
-export const recallTool = ({ config }: PluginContext) =>
+export const recallTool = ({ config, log }: PluginContext) =>
 	tool({
 		description:
 			"Semantic search over saved memories. Use when you are unsure about a user preference, project convention, or past decision instead of guessing.",
@@ -19,9 +19,9 @@ export const recallTool = ({ config }: PluginContext) =>
 		async execute(args, ctx) {
 			try {
 				const scope = args.scope ?? "all"
-				const queryEmbedding = await embed(config, args.query, true)
+				const queryEmbedding = await embed(config, args.query, true, false)
 				// Give embedding-less memories a vector now that we have a model.
-				if (queryEmbedding) await backfill(config, ctx.worktree, scope)
+				if (queryEmbedding) await backfill(config, ctx.worktree, scope, log)
 
 				const queryTokens = tokenize(args.query, true)
 				const scored = collect(config, ctx.worktree, scope)
@@ -30,8 +30,8 @@ export const recallTool = ({ config }: PluginContext) =>
 					// A lower bar than injection: the model asked for this explicitly.
 					.filter((x) =>
 						queryEmbedding
-							? x.s > 0.2 || isRelevant(config, x.m, x.s, queryEmbedding, queryTokens)
-							: keywordHits(x.m, queryTokens) > 0,
+							? x.s > 0.2 || matchesKeywords(config, x.m, queryTokens)
+							: keywordHits(x.m, contentWords(queryTokens)) > 0,
 					)
 					.sort((a, b) => b.s - a.s)
 
@@ -40,8 +40,8 @@ export const recallTool = ({ config }: PluginContext) =>
 				if (!hits.length) {
 					return `No memories found for "${args.query}"${embedderNote(queryEmbedding !== null)}.${warning}`
 				}
-				const lines = hits.map(({ m, scope: s, s: sc }) => formatMemory(m, s, { score: sc, max: 400 }))
-				return `${hits.length} memor${hits.length === 1 ? "y" : "ies"} found:\n${lines.join("\n")}${warning}`
+				const lines = hits.map(({ m, scope: s, s: sc }) => formatMemory(m, s, { score: sc, updated: true, full: true }))
+				return `${hits.length} memor${hits.length === 1 ? "y" : "ies"} found${embedderNote(queryEmbedding !== null)}:\n${lines.join("\n")}${warning}`
 			} catch (e) {
 				return `Failed to recall memories: ${e}`
 			}

@@ -8,6 +8,8 @@
  *   exit-early  leave after the handshake, without answering
  *   crash       leave on the first request, without answering it
  *   serve-once  answer one request, then leave
+ *   idle        leave after the handshake if nothing is asked for 100 ms
+ *   download    report a download, then keep loading forever
  *   hang        keep loading forever; logs its pid instead of "spawn"
  *
  * FAKE_EMBEDDER_SPAWN_LOG, when set, gets a line per start, so a test can count
@@ -27,7 +29,8 @@ if (mode === "fail-load") {
 	process.exit(0)
 }
 
-if (mode === "hang") {
+if (mode === "download") send({ downloading: true })
+if (mode === "hang" || mode === "download") {
 	setInterval(() => {}, 1000)
 	await new Promise(() => {})
 }
@@ -35,6 +38,7 @@ if (mode === "hang") {
 send({ ready: true })
 
 if (mode === "exit-early") process.exit(0)
+const idle = mode === "idle" ? setTimeout(() => process.exit(0), 100) : undefined
 
 // The prefix is echoed into the vector so tests can prove the worker received
 // the query/document distinction rather than guessing it.
@@ -55,6 +59,7 @@ process.stdin.on("data", (chunk: string) => {
 		const line = buffered.slice(0, newline).trim()
 		buffered = buffered.slice(newline + 1)
 		if (!line) continue
+		clearTimeout(idle)
 		const request = JSON.parse(line) as { id: number; text: string; isQuery: boolean }
 		if (mode === "crash") process.exit(1)
 		if (request.text === "__fail__") send({ id: request.id, error: "fake embed failure" })

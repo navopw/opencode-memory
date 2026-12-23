@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { createHooks } from "../src/hooks.ts"
-import { clearPromptCache } from "../src/prompt.ts"
 import { embeddingSignature } from "../src/config.ts"
 import { clearStoreCache, globalPath, loadStore, roundVector } from "../src/store.ts"
 import type { Memory } from "../src/types.ts"
@@ -25,7 +24,6 @@ const freshConfig = (...args: Parameters<typeof tmpConfig>) => {
 afterEach(() => {
 	while (configs.length) cleanup(configs.pop()!)
 	clearStoreCache()
-	clearPromptCache()
 })
 
 /** Builds a memory whose vector matches what the fake embedder produces. */
@@ -79,6 +77,16 @@ describe("message hook", () => {
 		expect(injected(parts)).toContain("unrelated tool calls")
 	})
 
+	test("finds the question at the end of a long paste", async () => {
+		const config = freshConfig()
+		useEmbedder(config)
+		writeStore(globalPath(config.dir), [await embedded({ content: "Deploys go through the staging cluster first" })])
+		const paste = Array.from({ length: 80 }, (_, i) => `frame${i} at render${i}`).join("\n")
+
+		const parts = await runMessage(createHooks(ctxFor(config)), `${paste}\ndo deploys go through staging first`)
+		expect(injected(parts)).toContain("staging cluster")
+	})
+
 	test("ignores memories that are not relevant to the message", async () => {
 		const config = freshConfig()
 		useEmbedder(config)
@@ -111,6 +119,22 @@ describe("message hook", () => {
 		expect(injected(await runMessage(hooks, text, { sessionID: "a" }))).toBeDefined()
 		expect(injected(await runMessage(hooks, text, { sessionID: "a" }))).toBeUndefined()
 		expect(injected(await runMessage(hooks, text, { sessionID: "b" }))).toBeDefined()
+	})
+
+	test("injects a memory again after the session was compacted", async () => {
+		const config = freshConfig()
+		useEmbedder(config)
+		writeStore(globalPath(config.dir), [await embedded({ content: "Deploys go through the staging cluster first" })])
+		const hooks = createHooks(ctxFor(config))
+		const ask = () => runMessage(hooks, "Deploys go through the staging cluster first")
+		const compacted = (sessionID: string) =>
+			(hooks.event as any)({ event: { type: "session.compacted", properties: { sessionID } } })
+
+		expect(injected(await ask())).toBeDefined()
+		await compacted("another")
+		expect(injected(await ask())).toBeUndefined()
+		await compacted("ses_1")
+		expect(injected(await ask())).toBeDefined()
 	})
 
 	test("nudges towards memory_save when the user asks to remember something", async () => {
@@ -171,7 +195,22 @@ describe("message hook", () => {
 		expect(stored.embeddingModel).toBe(embeddingSignature(config))
 	})
 
-	test("never injects pinned memories, which are already in the system prompt", async () => {
+	test("injects a pinned memory that the system prompt could not show, or only in part", async () => {
+		// Regression: these were left out of both places.
+		const config = freshConfig({ maxPinned: 1 })
+		useEmbedder(config)
+		const content = "Deploys go through the staging cluster first"
+		const older = await embedded({ id: "older", content, pinned: true, updatedAt: 1 })
+		const newer = await embedded({ id: "newer", content: "Reply in German", pinned: true })
+		writeStore(globalPath(config.dir), [older, newer])
+		expect(injected(await runMessage(createHooks(ctxFor(config)), content))).toContain("staging")
+
+		const long = `${content}, ${"then ".repeat(40)}`
+		writeStore(globalPath(config.dir), [await embedded({ content: long, pinned: true })])
+		expect(injected(await runMessage(createHooks(ctxFor(config)), long))).toContain(JSON.stringify(long))
+	})
+
+	test("never injects pinned memories that are already in the system prompt", async () => {
 		const config = freshConfig()
 		useEmbedder(config)
 		writeStore(globalPath(config.dir), [

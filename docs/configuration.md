@@ -14,15 +14,15 @@ values are clamped, both with a
 | `queryPrefix` / `documentPrefix` | from the model profile | Prepended before embedding. Asymmetric models such as e5 need both. |
 | `topK` | `5` | Max memories injected per user message. |
 | `injectThreshold` | from the model profile | Minimum similarity for automatic injection. The main relevance dial, and **model-specific**, see [below](#choosing-a-model). |
-| `keywordMinHits` | `2` | Keyword matches required when a memory has no comparable vector. |
+| `keywordMinHits` | `2` | Keyword matches required when a memory has no comparable vector. Very short messages need fewer, long ones more. |
 | `nearDupeThreshold` | `0.95` | Retrieval hits this similar to a selected hit are skipped. |
-| `duplicateThreshold` | `0.92` | `memory_save` refuses content this similar to an existing memory. |
+| `duplicateThreshold` | `0.92` | `memory_save` refuses content this similar to an existing memory in the same scope, or to a global one. |
 | `maxPinned` | `10` | Pinned entries in the system prompt. |
 | `maxIndexLines` | `30` | Recent entries in the system prompt. |
 | `indexMaxAgeDays` | `90` | Age cutoff for the recent index. |
-| `hookTimeoutMs` | `3000` | Inference budget inside hooks. |
+| `hookTimeoutMs` | `3000` | How long a message may wait for the model, loading it from disk included. |
 | `toolTimeoutMs` | `15000` | Inference budget inside tool calls. |
-| `modelLoadTimeoutMs` | `180000` | How long a tool call may wait for the model to download on first use. |
+| `modelLoadTimeoutMs` | `180000` | How long a tool call may wait for the model to be loaded from disk. Nothing waits for its download. |
 | `reinjectAfterTurns` | `8` | Turns before the same memory may be injected again. |
 | `backfillBatch` | `10` | Memories re-embedded per backfill pass. |
 | `maxStoreBytes` | `10485760` | Refuse to read a store larger than this. |

@@ -1,14 +1,14 @@
 import { REMEMBER_PATTERN } from "./config.ts"
 import type { PluginContext } from "./context.ts"
-import { embedIfReady, isEmbedderReady } from "./embedding.ts"
-import { backfill, collect, label } from "./memories.ts"
-import { coreBlock } from "./prompt.ts"
-import { diversify, isRelevant, score, tokenize } from "./scoring.ts"
+import { embedInTime, isEmbedderReady } from "./embedding.ts"
+import { backfill, collect, droppedRecords, label } from "./memories.ts"
+import { coreBlock, shownPinned } from "./prompt.ts"
+import { queryParts, selectMemories, tokenize } from "./scoring.ts"
 
 const MAX_TRACKED_SESSIONS = 500
 
 const REMEMBER_NUDGE =
-	'<system-reminder>The user seems to ask you to remember something. If it is a durable preference, fact, decision or todo, save it now with the memory_save tool (scope "global" for user preferences, "project" for project facts). Do not save transient task details.</system-reminder>'
+	'<system-reminder>The user seems to ask you to remember something. If it is a durable preference, fact, decision or todo, save it now with the memory_save tool (scope "global" for user preferences, "project" for project facts). Do not save secrets or transient task details.</system-reminder>'
 
 /** What was injected into which session, so the same memory is not repeated every turn. */
 export type InjectionState = {
@@ -52,6 +52,11 @@ export function createInjector(ctx: PluginContext, state = newInjectionState()) 
 			}
 		},
 
+		/** Compaction replaces the messages that memories were added to, so they may be added again. */
+		sessionCompacted(sessionID: string) {
+			injectedAt.delete(sessionID)
+		},
+
 		/** Per user message: "remember" trigger nudge + relevant memories, as separate texts. */
 		async messageBlocks(sessionID: string, userText: string): Promise<string[]> {
 			const blocks: string[] = []
@@ -62,29 +67,30 @@ export function createInjector(ctx: PluginContext, state = newInjectionState()) 
 				if (REMEMBER_PATTERN.test(text)) blocks.push(REMEMBER_NUDGE)
 
 				const turn = touch(sessionID)
-
-				// Never waits for the model to load, so a cold start does not stall
-				// the turn. Until it is resident, retrieval runs on keywords.
-				const queryEmbedding = await embedIfReady(config, text, true)
-				const queryTokens = tokenize(text, true)
-				if (!queryEmbedding && !queryTokens.length) return blocks
-
-				// Self-heal in the background: memories saved while the embedder was
-				// down would otherwise never score high enough to be injected.
-				if (isEmbedderReady(config)) {
-					void backfill(config, worktree, "all").catch((e) => log("warn", `backfill failed: ${e}`))
-				}
+				for (const problem of droppedRecords(config, worktree, "all")) log("warn", problem)
 
 				const seen = injectedAt.get(sessionID) ?? new Map<string, number>()
 				injectedAt.set(sessionID, seen)
+				const all = collect(config, worktree, "all")
+				const shown = shownPinned(config, all)
+				const candidates = all.filter(
+					({ m }) => !shown.has(m.id) && (seen.get(m.id) ?? -Infinity) <= turn - config.reinjectAfterTurns,
+				)
+				if (!candidates.length) return blocks
 
-				const scored = collect(config, worktree, "all")
-					.filter(({ m }) => !m.pinned && (seen.get(m.id) ?? -Infinity) <= turn - config.reinjectAfterTurns)
-					.map((x) => ({ ...x, s: score(config, x.m, queryEmbedding, queryTokens) }))
-					.filter((x) => isRelevant(config, x.m, x.s, queryEmbedding, queryTokens))
-					.sort((a, b) => b.s - a.s)
+				// Without a model in time, retrieval runs on keywords.
+				const queries = await Promise.all(
+					queryParts(text).map(async (part) => ({
+						vector: await embedInTime(config, part, true),
+						tokens: tokenize(part, true),
+					})),
+				)
 
-				const hits = diversify(config, scored, config.topK)
+				// Self-heal in the background: memories saved while the embedder was
+				// down would otherwise never score high enough to be injected.
+				if (isEmbedderReady(config)) void backfill(config, worktree, "all", log)
+
+				const hits = selectMemories(config, candidates, queries)
 				if (!hits.length) return blocks
 
 				for (const h of hits) seen.set(h.m.id, turn)

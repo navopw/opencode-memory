@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## Unreleased
 
+### Security
+
+- A repository with a link to a device as `.opencode/memory-id` no longer makes
+  OpenCode read until the memory is full.
+- The agent is told not to save passwords, tokens and other secrets. Several
+  models did when asked to remember a server setup.
+
 ### Changed
 
 - The README is now a short introduction with a new picture. Requirements,
@@ -14,6 +21,59 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- OpenCode 1 passes tool arguments on unchecked. A memory saved with an unknown
+  type, or with tags that are not a list, was reported as saved and then lost the
+  next time the store was read. Such a call is now refused with an explanation.
+- A store that is damaged a second time is copied again, to `<store>.corrupt-2`.
+  Until now the damaged records were lost if an older copy existed.
+- A damaged project store or an invalid `.opencode/memory-id` no longer disables
+  the global memories too. The tools name the store that cannot be read.
+- `memory_recall` no longer fails when the store cannot be written, for example
+  because another OpenCode is writing.
+- Project memories are found again after `git clean -fdx`, which deletes
+  `.opencode/memory-id`. A copy of the ID is now kept inside `.git`.
+- A write that would make a store larger than `maxStoreBytes` is refused. Until
+  now it succeeded, and the store could not be read any more. Stores are also
+  about 40% smaller, because each vector is written on one line.
+- A store that is a symbolic link stays one when it is written.
+- A lock left behind by a crash is recovered even if its process ID is in use
+  again. Until now the store could stay "busy" until the file was deleted.
+- The temporary file of a write that was killed is removed by the next write. It
+  could still contain memories that were forgotten later.
+- `memory_recall` returns memories in full. It cut them off after 400 characters,
+  so an update based on that lost the rest. `memory_list` stays an overview, and
+  now says when it does not show everything.
+- Keyword search works in every language. It knew only the letters a to z, so a
+  memory in Russian, Chinese or Japanese could not be found without the search
+  model, and accents split words.
+- A question before or after a long paste is found more often. The first and the
+  last line of a long message are now also searched for on their own.
+- Without the search model, long and German messages no longer add memories that
+  only share common words with them.
+- A project memory that repeats a global one is refused as a duplicate. The model
+  saw both of them in every session.
+- `memory_recall` finds a word inside a long memory that is about many things.
+- A pinned memory that is too long for the system prompt, or beyond `maxPinned`,
+  is added to a matching message like any other. It was left out everywhere. When
+  a long one is pinned, the agent is told that it will be cut off.
+- After a session was compacted, a memory can be added again at once. The message
+  it was added to is gone then, but it was held back for eight more turns.
+- The first message of a session, or after a long pause, is matched by meaning if
+  the search model is on disk. It waits for the model for about a second, at most
+  `hookTimeoutMs`. Until now it was matched on keywords alone. A download is still
+  not waited for.
+- Saving a memory or searching for one no longer waits for the search model to be
+  downloaded, which took up to three minutes. On the first start a memory was
+  written only after that, and lost if OpenCode was closed.
+- An embedder process that timed out before it was asked anything no longer counts
+  as a crash, which switched to keyword search for five minutes.
+- Several OpenCode windows starting at once download the search model once, not
+  once each, and what an interrupted download left behind is deleted.
+- In OpenCode 2, added memories start on a new line instead of directly after the
+  last word of the message.
+- Loading the plugin no longer changes `process.emit`, `process.reallyExit` and
+  `fs.close` inside OpenCode. The dependency that did so is gone.
+- A store that another process replaced within the same clock tick is read again.
 - The documentation no longer asks for a separate Bun installation, shows the
   install command of OpenCode 1, and says where OpenCode 2 shows the plugin's
   warnings. The security notes list the current advisories.

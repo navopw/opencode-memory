@@ -1,8 +1,8 @@
 import type { Hooks } from "@opencode-ai/plugin"
-import type { Part } from "@opencode-ai/sdk"
 import type { PluginContext } from "./context.ts"
 import { createInjector } from "./injection.ts"
 
+type Part = Parameters<NonNullable<Hooks["chat.message"]>>[1]["parts"][number]
 type TextPart = Extract<Part, { type: "text" }>
 
 /** OpenCode 1 hooks. What they inject is decided in injection.ts. */
@@ -10,6 +10,10 @@ export function createHooks(ctx: PluginContext): Hooks {
 	const injector = createInjector(ctx)
 
 	return {
+		event: async ({ event }) => {
+			if (event.type === "session.compacted") injector.sessionCompacted(event.properties.sessionID)
+		},
+
 		"experimental.chat.system.transform": async (_input, output) => {
 			const block = injector.systemBlock()
 			if (block) output.system.push(block)
