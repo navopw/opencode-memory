@@ -110,6 +110,20 @@ describe("persistence", () => {
 		expect(backup.memories).toHaveLength(2)
 		expect(loadStore(file, config).data.memories.map((m) => m.id)).toEqual(["keep", "added"])
 	})
+
+	test("keeps a copy each time a store is damaged, not only the first time", () => {
+		// Regression: with one copy already there, the records damaged later were
+		// overwritten without a trace.
+		const config = freshConfig()
+		const file = globalPath(config.dir)
+		for (const content of ["first damage", "second damage"]) {
+			writeStore(file, [memory(), { ...memory({ id: content, content }), type: "rule" as never }])
+			updateStore(file, config, () => {})
+		}
+
+		expect(fs.readFileSync(`${file}.corrupt`, "utf8")).toContain("first damage")
+		expect(fs.readFileSync(`${file}.corrupt-2`, "utf8")).toContain("second damage")
+	})
 })
 
 describe("locking", () => {

@@ -17,6 +17,8 @@ All notable changes to this project are documented here. The format follows
 - OpenCode 1 passes tool arguments on unchecked. A memory saved with an unknown
   type, or with tags that are not a list, was reported as saved and then lost the
   next time the store was read. Such a call is now refused with an explanation.
+- A store that is damaged a second time is copied again, to `<store>.corrupt-2`.
+  Until now the damaged records were lost if an older copy existed.
 - The documentation no longer asks for a separate Bun installation, shows the
   install command of OpenCode 1, and says where OpenCode 2 shows the plugin's
   warnings. The security notes list the current advisories.

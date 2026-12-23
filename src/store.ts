@@ -253,14 +253,17 @@ export function loadStore(file: string, config: Config): StoreEntry {
 
 export const loadMemories = (file: string, config: Config): Memory[] => loadStore(file, config).data.memories
 
-/** Keep a copy of a file we could only partially read, before overwriting it. */
+/**
+ * Keep a copy of a file we could only partially read, before overwriting it. An
+ * earlier copy stays: it can hold other records than this one.
+ */
 function quarantine(file: string) {
-	const backup = `${file}.corrupt`
-	try {
-		if (statOf(backup)) return
-		fs.copyFileSync(file, backup, fs.constants.COPYFILE_EXCL)
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException)?.code !== "EEXIST") throw error
+	for (let n = 1; ; n++) {
+		try {
+			return fs.copyFileSync(file, `${file}.corrupt${n > 1 ? `-${n}` : ""}`, fs.constants.COPYFILE_EXCL)
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException)?.code !== "EEXIST") throw error
+		}
 	}
 }
 

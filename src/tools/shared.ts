@@ -28,7 +28,7 @@ export const embedderNote = (embedded: boolean) =>
 /** Surface records that failed validation so silent data loss is visible. */
 export const droppedNote = (dropped: string[]) =>
 	dropped.length
-		? `\n\nWarning: ${dropped.length} stored record(s) failed validation and were skipped. A copy of the original file was kept alongside it with a .corrupt suffix.\n${dropped
+		? `\n\nWarning: ${dropped.length} stored record(s) failed validation and were skipped. Before the next write, the original file is copied to the same name with a .corrupt suffix.\n${dropped
 				.slice(0, 5)
 				.map((d) => `  - ${d}`)
 				.join("\n")}`
