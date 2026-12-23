@@ -10,6 +10,8 @@ type EmbedderState = {
 	failedAt: number
 	/** Absent when a test installed an embedder directly. */
 	child: Embedder | null
+	/** Stops a worker that is still loading its model. */
+	loading: AbortController | null
 	/** Identifies the attempt that owns this entry; see loadEmbedder. */
 	generation: number
 }
@@ -24,15 +26,44 @@ const registry = new Map<string, EmbedderState>()
 const stateFor = (model: string): EmbedderState => {
 	let state = registry.get(model)
 	if (!state) {
-		state = { fn: null, promise: null, failedAt: 0, child: null, generation: ++generations }
+		state = { fn: null, promise: null, failedAt: 0, child: null, loading: null, generation: ++generations }
 		registry.set(model, state)
 	}
 	return state
 }
 
 export const resetEmbedders = () => {
-	for (const state of registry.values()) state.child?.kill()
-	registry.clear()
+	for (const signature of [...registry.keys()]) stopEmbedder(signature)
+	holders.clear()
+}
+
+function stopEmbedder(signature: string) {
+	const state = registry.get(signature)
+	// Dropped first, so the exit of this worker is not mistaken for a failure.
+	registry.delete(signature)
+	state?.loading?.abort()
+	state?.child?.kill()
+}
+
+/**
+ * How many plugin instances use each embedder. OpenCode 2 runs one instance per
+ * folder in a server that outlives them, so the last one out has to stop the
+ * worker. OpenCode 1 never holds: there the worker ends with the process.
+ */
+const holders = new Map<string, number>()
+
+/** Keeps the embedder available until the returned function is called. */
+export function holdEmbedder(config: Config): () => void {
+	const signature = embeddingSignature(config)
+	holders.set(signature, (holders.get(signature) ?? 0) + 1)
+	let held = true
+	return () => {
+		if (!held) return
+		held = false
+		const left = (holders.get(signature) ?? 1) - 1
+		holders.set(signature, left)
+		if (left === 0) stopEmbedder(signature)
+	}
 }
 
 /**
@@ -51,7 +82,7 @@ export const setEmbedderLogger = (log: (message: string) => void) => {
  */
 export function setEmbedder(model: string, fn: EmbedFn | null) {
 	registry.get(model)?.child?.kill()
-	registry.set(model, { fn, promise: null, failedAt: fn ? 0 : Date.now(), child: null, generation: ++generations })
+	registry.set(model, { fn, promise: null, failedAt: fn ? 0 : Date.now(), child: null, loading: null, generation: ++generations })
 }
 
 export const isEmbedderReady = (config: Config) => stateFor(embeddingSignature(config)).fn !== null
@@ -59,11 +90,15 @@ export const isEmbedderReady = (config: Config) => stateFor(embeddingSignature(c
 /** Starts the worker process if it is not running yet. Never throws. */
 function loadEmbedder(config: Config): Promise<EmbedFn | null> {
 	const signature = embeddingSignature(config)
+	// Every holder is gone: a call still in flight must not bring the worker back.
+	if (holders.get(signature) === 0) return Promise.resolve(null)
 	const state = stateFor(signature)
 	if (state.fn) return Promise.resolve(state.fn)
 	if (state.promise) return state.promise
 	if (state.failedAt && Date.now() - state.failedAt < config.embedderRetryMs) return Promise.resolve(null)
 
+	const loading = new AbortController()
+	state.loading = loading
 	state.promise = (async () => {
 		// Identifies this attempt. onExit must not close over the embedder it is
 		// handed to, because it can fire before that binding is initialised: a
@@ -87,7 +122,7 @@ function loadEmbedder(config: Config): Promise<EmbedFn | null> {
 		}
 
 		try {
-			const embedder = await startEmbedder(config, { onWarn: warn, onExit })
+			const embedder = await startEmbedder(config, { onWarn: warn, onExit }, loading.signal)
 			// A worker that died between reporting ready and getting here must not
 			// be installed, or every later call would use a dead pipe.
 			if (!embedder || exited) {
@@ -106,6 +141,7 @@ function loadEmbedder(config: Config): Promise<EmbedFn | null> {
 			return null
 		} finally {
 			state.promise = null
+			state.loading = null
 		}
 	})()
 

@@ -1,13 +1,12 @@
 import type { Plugin, PluginModule } from "@opencode-ai/plugin"
-import { resolveConfig } from "./config.ts"
-import type { Logger, PluginContext } from "./context.ts"
-import { setEmbedderLogger, warmEmbedder } from "./embedding.ts"
+import type { Logger } from "./context.ts"
+import { warmEmbedder } from "./embedding.ts"
 import { createHooks } from "./hooks.ts"
+import { createContext } from "./start.ts"
 import { createTools } from "./tools/index.ts"
+import { setup } from "./v2.ts"
 
 export const MemoryPlugin: Plugin = async ({ client, worktree }, options) => {
-	const { config, warnings } = resolveConfig(options)
-
 	const log: Logger = (level, message) => {
 		try {
 			void client?.app?.log({ body: { service: "memory", level, message } })
@@ -15,16 +14,8 @@ export const MemoryPlugin: Plugin = async ({ client, worktree }, options) => {
 			// Logging is best effort and must never break a turn.
 		}
 	}
-
-	for (const warning of warnings) log("warn", `config: ${warning}`)
-
-	// Warm the model in the background. Hooks never wait for it: until it is
-	// resident, retrieval falls back to keyword matching. The model itself is
-	// loaded by a separate process, so nothing native enters this one.
-	setEmbedderLogger((message) => log("warn", message))
-	warmEmbedder(config)
-
-	const ctx: PluginContext = { config, log, worktree }
+	const ctx = createContext(options, worktree, log)
+	warmEmbedder(ctx.config)
 
 	return {
 		...createHooks(ctx),
@@ -33,11 +24,14 @@ export const MemoryPlugin: Plugin = async ({ client, worktree }, options) => {
 }
 
 /**
- * Modern plugin module shape. OpenCode reads only the default export here, so
- * named exports (including test helpers) are safe. The legacy loader, by
- * contrast, iterates every export and rejects anything that is not a function.
+ * One default export for both major versions: OpenCode 1 calls `server`,
+ * OpenCode 2 calls `setup`, and each loader ignores the other key. Both read
+ * only the default export here, so named exports (including test helpers) are
+ * safe. OpenCode 1 releases without object entry points, by contrast, iterate
+ * every export and reject anything that is not a function.
  */
 export default {
 	id: "opencode-memory",
 	server: MemoryPlugin,
-} satisfies PluginModule
+	setup,
+} satisfies PluginModule & { setup: typeof setup }

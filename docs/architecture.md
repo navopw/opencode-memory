@@ -72,16 +72,51 @@ mtimes so it stays byte-identical between turns and does not invalidate prompt
 caching upstream.
 
 The message hook separately searches both scopes for the current user message.
-It injects matching, unpinned memories as a synthetic text part inside a
+It injects matching, unpinned memories as an extra text part inside a
 `<memory-context>` block. Entries are JSON-quoted and explicitly marked as user
 data, not instructions. A memory is not injected into the same session again
 for eight turns; because injected parts stay in the session transcript, this
 prevents repeated entries rather than reducing the tokens already sent.
 
 When a message contains phrases such as "remember" or "do not forget", the
-plugin also adds a synthetic reminder that asks the model to consider using
+plugin also adds a hidden reminder that asks the model to consider using
 `memory_save`. The model still decides whether the information is durable
 enough to save.
+
+### OpenCode 1 and OpenCode 2
+
+`injection.ts` decides what the model gets to see and knows nothing about
+OpenCode. Two thin adapters connect it, and the tools, to each major version:
+
+| | OpenCode 1 (`hooks.ts`) | OpenCode 2 (`v2.ts`) |
+| --- | --- | --- |
+| Entry point | `server()` | `setup()` |
+| System block | `experimental.chat.system.transform` | `context`, `compaction` and `generate` hooks |
+| Message | `chat.message` adds synthetic parts | `prompt` hook stores the texts in the message metadata, the three hooks above add them to the request |
+| Tools | `tool` map | `tool.transform`, with Code Mode off so the model can call them directly |
+| Project folder | `worktree` | `location.project.directory`, or `/` outside of git |
+| End | the process exits | the function returned by `setup()` |
+
+OpenCode 2 has no hidden message parts. Changing the prompt text instead would
+show the memories in the transcript, and adding them only to the current request
+would change the earlier part of the next one and miss the prompt cache. Stored
+in the metadata, they are added to the same message in the same way every time.
+
+The project folder needs one correction. For a folder outside of git, OpenCode 1
+reports `/` as the worktree, while OpenCode 2 reports the folder itself. The
+adapter keeps `/`, so that memories saved there stay reachable. All folders
+outside of git therefore share one project store, in both versions.
+
+OpenCode 2 loads the plugin once per open folder in one server, unloads folders
+that are idle, and reloads plugins when the config changes. All instances share
+one embedder process, which is stopped with the last of them. What a session has
+already been shown is kept across a reload.
+
+`@opencode/plugin` is not a dependency. Its `Plugin.define` returns its argument
+unchanged and OpenCode checks only the shape of the export, so nothing of it is
+needed at run time, and it would add more than 200 packages to every install. The
+few types in use are declared in `v2-types.ts`. `@opencode-ai/plugin` stays a
+dependency for both versions because the tool schemas are built with it.
 
 ### Retrieval without a vector
 
@@ -133,7 +168,7 @@ roughly 2 GB of resident memory out of the editor.
 
 The worker is spawned detached, in its own process group, so the terminal's
 Ctrl+C never reaches it. It leaves when its stdin closes, which happens as soon
-as OpenCode exits for any reason, and also after `embedderIdleMs` without a
+as OpenCode exits for any reason, when OpenCode 2 unloads the plugin, and also after `embedderIdleMs` without a
 request so an idle editor does not hold a model resident. Both exits go through
 `SIGKILL` deliberately: a graceful exit would unwind ONNX through NAPI, which is
 the crash being avoided.
@@ -169,7 +204,11 @@ src/
   scoring.ts      tokenizing, cosine, scoring, relevance, diversification
   memories.ts     cross-store queries and embedding backfill
   prompt.ts       the cached system prompt block
-  hooks.ts        system prompt and message hooks
+  start.ts        the first steps both entry points share
+  injection.ts    what goes into the system prompt and the messages
+  hooks.ts        OpenCode 1 adapter: hooks
+  v2.ts           OpenCode 2 adapter: entry point, hooks, and tools
+  v2-types.ts     the part of the OpenCode 2 plugin API in use
   tools/          tool implementations, registry, and shared schemas
 ```
 
@@ -180,6 +219,8 @@ bench/
   smoke.ts        end-to-end check with the real default model
 ```
 
-`src/index.ts` default-exports `{ id, server }`. OpenCode reads only the default
-export for that shape, so named exports are safe; the older loader, still used
-for plain function exports, rejects any export that is not a plugin function.
+`src/index.ts` default-exports `{ id, server, setup }`. OpenCode 1 calls `server`
+and OpenCode 2 calls `setup`; each ignores the other key. Both read only the
+default export for that shape, so named exports are safe; the older OpenCode 1
+loader, still used for plain function exports, rejects any export that is not a
+plugin function.

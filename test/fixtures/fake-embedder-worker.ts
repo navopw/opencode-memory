@@ -8,6 +8,7 @@
  *   exit-early  leave after the handshake, without answering
  *   crash       leave on the first request, without answering it
  *   serve-once  answer one request, then leave
+ *   hang        keep loading forever; logs its pid instead of "spawn"
  *
  * FAKE_EMBEDDER_SPAWN_LOG, when set, gets a line per start, so a test can count
  * how often the host decided to spawn.
@@ -17,13 +18,18 @@ import * as fs from "node:fs"
 type Options = { queryPrefix: string; documentPrefix: string }
 
 const mode = process.env.FAKE_EMBEDDER_MODE ?? "ready"
-if (process.env.FAKE_EMBEDDER_SPAWN_LOG) fs.appendFileSync(process.env.FAKE_EMBEDDER_SPAWN_LOG, "spawn\n")
+if (process.env.FAKE_EMBEDDER_SPAWN_LOG) fs.appendFileSync(process.env.FAKE_EMBEDDER_SPAWN_LOG, mode === "hang" ? `${process.pid}\n` : "spawn\n")
 const options = JSON.parse(process.argv[2] ?? "{}") as Options
 const send = (message: unknown) => process.stdout.write(`${JSON.stringify(message)}\n`)
 
 if (mode === "fail-load") {
 	send({ ready: false, error: "fake load failure" })
 	process.exit(0)
+}
+
+if (mode === "hang") {
+	setInterval(() => {}, 1000)
+	await new Promise(() => {})
 }
 
 send({ ready: true })

@@ -56,9 +56,14 @@ const runtime = (): { command: string; env: NodeJS.ProcessEnv } => {
 /**
  * Starts the worker and resolves once its model is resident. Resolves null if
  * the process cannot start or the model fails to load; the caller then falls
- * back to keyword retrieval.
+ * back to keyword retrieval. Aborting the signal ends a worker that is still
+ * loading.
  */
-export function startEmbedder(config: Config, events: EmbedderEvents): Promise<Embedder | null> {
+export function startEmbedder(
+	config: Config,
+	events: EmbedderEvents,
+	signal?: AbortSignal,
+): Promise<Embedder | null> {
 	const { command, env } = runtime()
 	const worker = workerPath()
 	const options = {
@@ -132,6 +137,7 @@ export function startEmbedder(config: Config, events: EmbedderEvents): Promise<E
 			if (!value) kill()
 			resolve(value)
 		}
+		signal?.addEventListener("abort", () => settle(null), { once: true })
 
 		// Rejects rather than resolving null, matching what an in-process model
 		// failure looked like; every caller already treats both the same way.

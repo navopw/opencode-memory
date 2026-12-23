@@ -3,10 +3,10 @@
  * and packaging problems that a type check cannot see, most importantly
  * relative specifiers that still point at `.ts` files.
  *
- * OpenCode resolves a server plugin from `exports["./server"]` and falls back
- * to `main`. It never reads `exports["."]`, so both entries are checked here.
+ * OpenCode resolves a server plugin from `exports["./server"]`. OpenCode 1 falls
+ * back to `main`, OpenCode 2 to `exports["."]`, so all three are checked here.
  *
- * The plugin function is deliberately not called. Invoking it would start the
+ * The plugin functions are deliberately not called. Invoking it would start the
  * background model download.
  */
 import { access, readFile } from "node:fs/promises"
@@ -38,6 +38,9 @@ if (typeof plugin.id !== "string" || plugin.id.length === 0) {
 }
 if (typeof plugin.server !== "function") {
 	throw new Error("the default export is missing a server plugin function")
+}
+if (typeof plugin.setup !== "function") {
+	throw new Error("the default export is missing the OpenCode 2 setup function")
 }
 if (typeof module.MemoryPlugin !== "function") {
 	throw new Error("the named MemoryPlugin export is missing")

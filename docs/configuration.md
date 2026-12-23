@@ -1,6 +1,7 @@
 # Configuration
 
-Every option below can be set in the `opencode.jsonc` plugin entry. Unknown or
+Every option below can be set in the `opencode.jsonc` plugin entry
+([how](../README.md#install)). Unknown or
 out-of-range values are reported in the OpenCode log and ignored or clamped,
 never fatal.
 
