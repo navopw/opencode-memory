@@ -5,7 +5,7 @@
 Security fixes are applied to the latest version on the `main` branch, released
 to npm as [`@navopw/opencode-memory`](https://www.npmjs.com/package/@navopw/opencode-memory).
 Supported platforms and the required OpenCode version are documented in the
-[README](README.md#install), so they are recorded in one place.
+[install guide](docs/install.md#requirements), so they are recorded in one place.
 
 ## Reporting a Vulnerability
 
@@ -19,29 +19,15 @@ suggested mitigation. You should receive an initial response within seven days.
 
 ## Known Transitive Advisories
 
-The repository pins patched versions of `adm-zip` and `sharp` through
-`overrides`, but npm and Bun apply overrides only to the root project. An
-OpenCode user installing `@navopw/opencode-memory` from npm therefore resolves
-the versions that `@huggingface/transformers` and `onnxruntime-node` request, so
-`bun audit` in that install reports two high advisories:
+`bun audit` is clean in this repository, partly because `overrides` in
+`package.json` pins patched versions of `cross-spawn`, `effect` and `zod`. npm and
+Bun apply overrides only to the root project, so an `npm audit` of an installed
+plugin still reports `cross-spawn`, `effect`, `toml` and `zod`. Checked
+2026-12-23.
 
-- `adm-zip <0.6.0` ([GHSA-xcpc-8h2w-3j85](https://github.com/advisories/GHSA-xcpc-8h2w-3j85)),
-  required as `^0.5.16` by `onnxruntime-node`.
-- `sharp <0.35.0` ([GHSA-f88m-g3jw-g9cj](https://github.com/advisories/GHSA-f88m-g3jw-g9cj)),
-  required as `^0.34.5` by `@huggingface/transformers`.
-
-Neither range can currently be satisfied by upgrading. Checked 2026-07-29:
-`@huggingface/transformers` 4.2.0, the latest release, still requires
-`sharp ^0.34.5`, and every `onnxruntime-node` release through 1.27.0 still
-requires `adm-zip ^0.5.16`.
-
-Neither package is reachable from this plugin's code paths. `adm-zip` is used
-only by the `onnxruntime-node` install script that downloads optional CUDA
-binaries, which OpenCode does not run, and `sharp` is used only for image
-inputs, which a text-only embedding plugin never passes.
-
-Re-check both when `@huggingface/transformers` publishes past 4.2.0, and drop
-the `overrides` pins once upstream ranges allow the patched versions.
+They all come from OpenCode's own packages, `@opencode-ai/plugin` and
+`@opencode-ai/sdk`, and are fixed when those update. Of the four, the plugin loads
+only `zod`, for the tool schemas.
 
 ## Data and Trust Model
 

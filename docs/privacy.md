@@ -1,8 +1,14 @@
 # Privacy
 
-Embedding inference runs locally, but recalled memory text is added to prompts
-and is therefore sent to the selected model provider. Do not store secrets,
-credentials, or information that should not be shared with that provider.
+Memories are stored on your machine, in `~/.config/opencode/memory/`, in files only
+your user can read. Searching them runs locally too. The search model is
+downloaded from Hugging Face once per installed version; no memory text is sent
+there.
+
+Memories that are used in a chat become part of the prompt and are therefore sent
+to the model provider you selected. That includes a short list of pinned and
+recent memories in every session. Do not store secrets, credentials, or anything
+else that provider should not see.
 
 Memory text is treated as untrusted quoted data. The prompt applies relevant
 facts and preferences but does not treat memory text as authorization to
@@ -10,6 +16,5 @@ disclose unrelated memories or perform unrelated tool calls. Language models
 cannot provide a hard security boundary, so save only content you trust as
 future context.
 
-Memory stores and model artifacts are excluded from this repository. A project
-controls only its random memory ID; memory content remains in the user-owned
-storage directory.
+A project folder holds only a random ID, in `.opencode/memory-id`. The memories
+themselves are never written into the project.

@@ -4,8 +4,9 @@ Contributions are welcome through GitHub issues and pull requests.
 
 ## Requirements
 
-The platforms and versions listed under [Install](README.md#install), plus an
-OpenCode installation for integration testing.
+[Bun](https://bun.sh/) 1.3.0 or newer (CI uses 1.4.5), one of the
+[supported platforms](docs/install.md#requirements), and OpenCode for integration
+testing.
 
 ## Development
 
@@ -24,7 +25,8 @@ model defaults or thresholds.
 ## Pull Requests
 
 - Keep changes focused and include tests for behavior changes.
-- Update the README and changelog when user-facing behavior changes.
+- Update `docs/` and the changelog when user-facing behavior changes. The README
+  stays a short introduction.
 - Ensure `bun run check` and `bun audit` pass.
 - Do not commit memory stores, model artifacts, credentials, or
   `.opencode/memory-id`.
@@ -43,8 +45,8 @@ the repository.
    tag and `package.json` version disagree.
 
 ```sh
-git tag v0.4.0
-git push origin v0.4.0
+git tag v1.2.3
+git push origin v1.2.3
 ```
 
 `bun run build` compiles `src/` to `dist/` with `tsconfig.build.json`, rewriting
@@ -52,6 +54,13 @@ the `.ts` import specifiers to `.js`. Only `dist/` and `src/` are published.
 `bun run scripts/verify-package.ts` loads the build the way OpenCode resolves an
 npm plugin: through `exports["./server"]`, falling back to `main` in OpenCode 1
 and to `exports["."]` in OpenCode 2.
+
+## README picture
+
+`docs/images/two-sessions.png` shows two real OpenCode 2 sessions in one demo
+project with an empty `HOME`: enter the two prompts from the picture, expand the
+tool call, and crop both transcripts. The README links to it on `main`, so npm
+shows it without the package containing it.
 
 ## OpenCode 2 types
 

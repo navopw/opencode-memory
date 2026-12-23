@@ -1,9 +1,10 @@
 # Configuration
 
-Every option below can be set in the `opencode.jsonc` plugin entry
-([how](../README.md#install)). Unknown or
-out-of-range values are reported in the OpenCode log and ignored or clamped,
-never fatal.
+All options are optional. Set them in the plugin entry of your OpenCode config, in
+the form for [OpenCode 2](install.md#opencode-2) or
+[OpenCode 1](install.md#opencode-1). Unknown options are ignored and out-of-range
+values are clamped, both with a
+[warning](troubleshooting.md#see-the-plugins-warnings).
 
 | Option | Default | Purpose |
 | --- | --- | --- |
@@ -12,7 +13,7 @@ never fatal.
 | `pooling` | from the model profile | `cls` or `mean`. Must match how the model was trained. |
 | `queryPrefix` / `documentPrefix` | from the model profile | Prepended before embedding. Asymmetric models such as e5 need both. |
 | `topK` | `5` | Max memories injected per user message. |
-| `injectThreshold` | from the model profile | Minimum similarity for automatic injection. The main relevance dial, and **model-specific** — see below. |
+| `injectThreshold` | from the model profile | Minimum similarity for automatic injection. The main relevance dial, and **model-specific**, see [below](#choosing-a-model). |
 | `keywordMinHits` | `2` | Keyword matches required when a memory has no comparable vector. |
 | `nearDupeThreshold` | `0.95` | Retrieval hits this similar to a selected hit are skipped. |
 | `duplicateThreshold` | `0.92` | `memory_save` refuses content this similar to an existing memory. |

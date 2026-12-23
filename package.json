@@ -1,11 +1,16 @@
 {
 	"name": "@navopw/opencode-memory",
 	"version": "0.5.0",
-	"description": "Persistent semantic memory for OpenCode",
+	"description": "Long-term memory for OpenCode: tell it once, and it still knows in the next session. Runs locally, finds memories by meaning.",
 	"keywords": [
 		"opencode",
 		"opencode-plugin",
+		"opencode-memory",
 		"memory",
+		"agent-memory",
+		"long-term-memory",
+		"ai-agent",
+		"coding-agent",
 		"semantic-search",
 		"embeddings",
 		"local-first"
