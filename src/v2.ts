@@ -76,6 +76,7 @@ export async function setup(host: V2Context): Promise<() => void> {
 	// Compaction and generate requests repeat the conversation, so they need the
 	// same text to hit the same prompt cache.
 	for (const name of ["context", "compaction", "generate"] as const) await host.session.hook(name, addMemories)
+	await host.session.hook("compaction", ({ sessionID }) => injector.sessionCompacted(sessionID))
 
 	const tools = v2Tools(ctx)
 	await host.tool.transform((editor) => {

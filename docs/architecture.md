@@ -76,10 +76,12 @@ invalidate prompt caching upstream.
 
 The message hook separately searches both scopes for the current user message.
 It injects the matching ones as an extra text part inside a `<memory-context>`
-block, except for pinned memories that the system prompt already shows in full. Entries are JSON-quoted and explicitly marked as user
-data, not instructions. A memory is not injected into the same session again
-for eight turns; because injected parts stay in the session transcript, this
-prevents repeated entries rather than reducing the tokens already sent.
+block, except for pinned memories that the system prompt already shows in full.
+Entries are JSON-quoted and explicitly marked as user data, not instructions. A
+memory is not injected into the same session again for eight turns; because
+injected parts stay in the session transcript, this prevents repeated entries
+rather than reducing the tokens already sent. After a session is compacted, those
+parts are gone and the count starts again.
 
 When a message contains phrases such as "remember" or "do not forget", the
 plugin also adds a hidden reminder that asks the model to consider using
@@ -95,6 +97,7 @@ OpenCode. Two thin adapters connect it, and the tools, to each major version:
 | --- | --- | --- |
 | Entry point | `server()` | `setup()` |
 | System block | `experimental.chat.system.transform` | `context`, `compaction` and `generate` hooks |
+| Compaction | `session.compacted` event | `compaction` hook |
 | Message | `chat.message` adds synthetic parts | `prompt` hook stores the texts in the message metadata, the three hooks above add them to the request |
 | Tools | `tool` map | `tool.transform`, with Code Mode off so the model can call them directly |
 | Project folder | `worktree` | `location.project.directory`, or `/` outside of git |

@@ -52,6 +52,11 @@ export function createInjector(ctx: PluginContext, state = newInjectionState()) 
 			}
 		},
 
+		/** Compaction replaces the messages that memories were added to, so they may be added again. */
+		sessionCompacted(sessionID: string) {
+			injectedAt.delete(sessionID)
+		},
+
 		/** Per user message: "remember" trigger nudge + relevant memories, as separate texts. */
 		async messageBlocks(sessionID: string, userText: string): Promise<string[]> {
 			const blocks: string[] = []

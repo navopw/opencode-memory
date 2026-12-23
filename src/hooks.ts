@@ -10,6 +10,10 @@ export function createHooks(ctx: PluginContext): Hooks {
 	const injector = createInjector(ctx)
 
 	return {
+		event: async ({ event }) => {
+			if (event.type === "session.compacted") injector.sessionCompacted(event.properties.sessionID)
+		},
+
 		"experimental.chat.system.transform": async (_input, output) => {
 			const block = injector.systemBlock()
 			if (block) output.system.push(block)

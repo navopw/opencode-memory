@@ -121,6 +121,22 @@ describe("message hook", () => {
 		expect(injected(await runMessage(hooks, text, { sessionID: "b" }))).toBeDefined()
 	})
 
+	test("injects a memory again after the session was compacted", async () => {
+		const config = freshConfig()
+		useEmbedder(config)
+		writeStore(globalPath(config.dir), [await embedded({ content: "Deploys go through the staging cluster first" })])
+		const hooks = createHooks(ctxFor(config))
+		const ask = () => runMessage(hooks, "Deploys go through the staging cluster first")
+		const compacted = (sessionID: string) =>
+			(hooks.event as any)({ event: { type: "session.compacted", properties: { sessionID } } })
+
+		expect(injected(await ask())).toBeDefined()
+		await compacted("another")
+		expect(injected(await ask())).toBeUndefined()
+		await compacted("ses_1")
+		expect(injected(await ask())).toBeDefined()
+	})
+
 	test("nudges towards memory_save when the user asks to remember something", async () => {
 		const config = freshConfig()
 		useBrokenEmbedder(config)
