@@ -144,20 +144,29 @@ in the worktree's local `.opencode/memory-id` marker. Keep this marker untracked
 by adding `.opencode/memory-id` to the project's `.gitignore`. It moves when the
 local folder is renamed or moved, but a fresh clone gets its own project memory
 store. A copy of the ID is kept as `opencode-memory-id` in the git folder, because
-`git clean -fdx` deletes the marker; it is restored from there. Memory content remains outside the project. Existing canonical-path
-stores are migrated automatically on first access. New markers are created
-lazily when the first project memory is saved. If the worktree cannot be
-written, the plugin falls back to the canonical-path key.
+`git clean -fdx` deletes the marker; it is restored from there. Memory content
+remains outside the project. Existing canonical-path stores are migrated
+automatically on first access. New markers are created lazily when the first
+project memory is saved. If the worktree cannot be written, the plugin falls back
+to the canonical-path key.
+
+A linked git worktree counts as a project of its own. A folder copied together
+with its marker shares the store of the original; delete the marker, and
+`opencode-memory-id` in the git folder, to separate them.
+
+The files can be edited by hand while no OpenCode is running. Set `embedding` to
+`[]` for a memory whose `content` you change: the vector describes the old text,
+and an empty one is filled again by itself.
 
 Writes take a lock file, are fsynced, and are renamed into place, so a crash or
 a second OpenCode window cannot interleave two updates.
 
 If individual records fail validation they are skipped rather than failing the
 whole store, the original file is copied to `<store>.corrupt` before the next
-write, and `memory_recall` and `memory_list` report how many were dropped.
-A file that cannot be read as a whole, because of invalid JSON or an unknown
-schema version, is reported by the tools and never overwritten. The global and
-the project store are read separately, so one of them can fail alone.
+write, and `memory_recall` and `memory_list` report the reason. A file that cannot
+be read as a whole, because of invalid JSON or an unknown schema version, is
+reported by the tools and never overwritten. The global and the project store are
+read separately, so one of them can fail alone.
 
 ## The embedder process
 

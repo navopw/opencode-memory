@@ -48,7 +48,9 @@ which crashed it on exit.
 One per running OpenCode is expected. It holds the search model and uses more than
 1 GB of memory. It ends with OpenCode, and after `embedderIdleMs` without a
 request. OpenCode 2 keeps a background server after the terminal is closed;
-`opencode service stop` ends the server and the embedder.
+`opencode service stop` ends the server and the embedder. During the first start
+one process finishes the download of the model after OpenCode was closed, and
+then ends.
 
 ## A memory store is busy
 
