@@ -40,7 +40,7 @@ export const recallTool = ({ config, log }: PluginContext) =>
 				if (!hits.length) {
 					return `No memories found for "${args.query}"${embedderNote(queryEmbedding !== null)}.${warning}`
 				}
-				const lines = hits.map(({ m, scope: s, s: sc }) => formatMemory(m, s, { score: sc, max: 400 }))
+				const lines = hits.map(({ m, scope: s, s: sc }) => formatMemory(m, s, { score: sc, updated: true, full: true }))
 				return `${hits.length} memor${hits.length === 1 ? "y" : "ies"} found:\n${lines.join("\n")}${warning}`
 			} catch (e) {
 				return `Failed to recall memories: ${e}`

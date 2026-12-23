@@ -11,7 +11,7 @@ export const updateTool = ({ config }: PluginContext) =>
 		description: "Update an existing memory by id. Re-embeds automatically if the content changes.",
 		args: {
 			id: tool.schema.string().describe("Memory id, from memory_save/recall/list"),
-			content: contentSchema.optional().describe("New content"),
+			content: contentSchema.optional().describe("The complete new text, replaces the old one"),
 			type: typeSchema.optional(),
 			tags: tagsSchema.optional().describe("Replaces all tags"),
 			pinned: tool.schema.boolean().optional(),

@@ -52,7 +52,7 @@ export const saveTool = ({ config }: PluginContext) =>
 					if (best) {
 						return (
 							`Not saved: a very similar ${scope} memory already exists (similarity ${best.s.toFixed(2)}).\n` +
-							`${formatMemory(best.m, scope)}\n\n` +
+							`${formatMemory(best.m, scope, { full: true })}\n\n` +
 							"Use memory_update with that id to revise it, or call memory_save again with force=true if this is genuinely distinct."
 						)
 					}

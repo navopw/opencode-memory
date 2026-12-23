@@ -38,6 +38,9 @@ All notable changes to this project are documented here. The format follows
   again. Until now the store could stay "busy" until the file was deleted.
 - The temporary file of a write that was killed is removed by the next write. It
   could still contain memories that were forgotten later.
+- `memory_recall` returns memories in full. It cut them off after 400 characters,
+  so an update based on that lost the rest. `memory_list` stays an overview, and
+  now says when it does not show everything.
 - Loading the plugin no longer changes `process.emit`, `process.reallyExit` and
   `fs.close` inside OpenCode. The dependency that did so is gone.
 - A store that another process replaced within the same clock tick is read again.

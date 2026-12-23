@@ -158,6 +158,14 @@ describe("memory_recall", () => {
 		expect(await call("memory_recall", { query: "tabs bun", scope: "global" })).not.toContain("Bun as the")
 	})
 
+	test("shows a long memory exactly as stored, so it can be updated without loss", async () => {
+		const { call } = setup()
+		const content = `Release steps:\n${"- do the next thing\n".repeat(40)}- announce it`
+		await call("memory_save", { content })
+		expect(await call("memory_recall", { query: "do the next thing" })).toContain(JSON.stringify(content))
+		expect(await call("memory_save", { content: `${content}!` })).toContain(JSON.stringify(content))
+	})
+
 	test("reports a clean miss rather than unrelated results", async () => {
 		const { call } = setup()
 		await call("memory_save", { content: "The deploy pipeline runs on Buildkite" })
@@ -227,6 +235,14 @@ describe("memory_list", () => {
 		for (const n of [1, 2, 3]) await call("memory_save", { content: `Fact number ${n} about the system` })
 		const listed = await call("memory_list", { limit: 2 })
 		expect(listed.split("\n").filter((l) => l.startsWith("- "))).toHaveLength(2)
+		expect(listed).toContain("newest 2 of 3")
+		expect(await call("memory_list", {})).not.toContain("newest")
+	})
+
+	test("does not call a store empty when only the filter matches nothing", async () => {
+		const { call } = setup()
+		await call("memory_save", { content: "Uses Bun" })
+		expect(await call("memory_list", { type: "todo" })).toContain("No memories match this filter")
 	})
 })
 
