@@ -194,7 +194,8 @@ describe("hooks", () => {
 
 		const first = (await host.request([stored])).messages
 		expect(texts(first[0])[0]).toBe(QUESTION)
-		expect(texts(first[0])[1]).toContain("<memory-context>")
+		// OpenCode can join the parts into one string.
+		expect(texts(first[0]).join("")).toContain(`${QUESTION}\n\n<memory-context>`)
 
 		const next = await host.prompt(QUESTION, "ses_keep")
 		const second = (await host.request([stored, { role: "assistant", content: [] }, next])).messages
