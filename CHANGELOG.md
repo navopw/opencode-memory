@@ -34,6 +34,10 @@ All notable changes to this project are documented here. The format follows
   now it succeeded, and the store could not be read any more. Stores are also
   about 40% smaller, because each vector is written on one line.
 - A store that is a symbolic link stays one when it is written.
+- A lock left behind by a crash is recovered even if its process ID is in use
+  again. Until now the store could stay "busy" until the file was deleted.
+- Loading the plugin no longer changes `process.emit`, `process.reallyExit` and
+  `fs.close` inside OpenCode. The dependency that did so is gone.
 - A store that another process replaced within the same clock tick is read again.
 - The documentation no longer asks for a separate Bun installation, shows the
   install command of OpenCode 1, and says where OpenCode 2 shows the plugin's

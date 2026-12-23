@@ -1,8 +1,8 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto"
 import * as fs from "node:fs"
 import * as path from "node:path"
-import lockfile from "proper-lockfile"
 import type { Config } from "./config.ts"
+import { tryLock } from "./lock.ts"
 import { isMemoryType, type Memory, type StoreData } from "./types.ts"
 
 export const globalPath = (dir: string) => path.join(dir, "memories.json")
@@ -115,33 +115,15 @@ function writeDurably(file: string, text: string) {
 
 function migrateLegacyProjectStore(config: Config, legacy: string, target: string): string {
 	if (statOf(target) || !statOf(legacy)) return target
-	let releaseLegacy: (() => void) | null = null
-	let releaseTarget: (() => void) | null = null
-	let tmp: string | null = null
+	const releases: (() => void)[] = []
 	try {
-		releaseLegacy = acquireStoreLock(legacy, config)
-		if (statOf(target) || !statOf(legacy)) return target
-		releaseTarget = acquireStoreLock(target, config)
-		if (statOf(target) || !statOf(legacy)) return target
-
-		const stat = statOf(legacy)
-		if (!stat || stat.size > config.maxStoreBytes) return legacy
-		const raw = fs.readFileSync(legacy)
-		ensureDirectory(path.dirname(target))
-		tmp = `${target}.tmp-${process.pid}-${randomBytes(6).toString("hex")}`
-		const descriptor = fs.openSync(tmp, "wx", 0o600)
-		try {
-			fs.writeFileSync(descriptor, raw)
-			fs.fsyncSync(descriptor)
-		} finally {
-			fs.closeSync(descriptor)
+		releases.push(acquireStoreLock(legacy, config))
+		releases.push(acquireStoreLock(target, config))
+		if (!statOf(target) && statOf(legacy)) {
+			fs.chmodSync(legacy, 0o600)
+			fs.renameSync(legacy, target)
+			fsyncDirectory(path.dirname(target))
 		}
-		fs.renameSync(tmp, target)
-		fsyncDirectory(path.dirname(target))
-		fs.unlinkSync(legacy)
-		fsyncDirectory(path.dirname(legacy))
-		cache.delete(legacy)
-		cache.delete(target)
 		return target
 	} catch (error) {
 		// Once a marker exists, never fall back to a path that migration may
@@ -149,18 +131,7 @@ function migrateLegacyProjectStore(config: Config, legacy: string, target: strin
 		if (statOf(target)) return target
 		throw new Error(`Failed to migrate project memory store ${legacy}`, { cause: error })
 	} finally {
-		try {
-			if (tmp) {
-				try {
-					fs.unlinkSync(tmp)
-				} catch (error) {
-					if (!isNotFound(error)) throw error
-				}
-			}
-		} finally {
-			releaseTarget?.()
-			releaseLegacy?.()
-		}
+		for (const release of releases) release()
 	}
 }
 
@@ -356,99 +327,11 @@ const sleepSync = (ms: number) => {
 
 function acquireStoreLock(file: string, config: Config): () => void {
 	ensureDirectory(path.dirname(file))
-	const lock = `${file}.lock`
-	type LockOwner = { pid: number; token: string }
-	const readOwner = (): LockOwner | null => {
-		try {
-			const value = JSON.parse(fs.readFileSync(lock, "utf8")) as Partial<LockOwner>
-			return Number.isSafeInteger(value.pid) && (value.pid as number) > 0 && typeof value.token === "string"
-				? (value as LockOwner)
-				: null
-		} catch {
-			return null
-		}
-	}
-	const processIsAlive = (pid: number) => {
-		try {
-			process.kill(pid, 0)
-			return true
-		} catch (error) {
-			return (error as NodeJS.ErrnoException).code === "EPERM"
-		}
-	}
-
 	for (let attempt = 0; ; attempt++) {
-		try {
-			const descriptor = fs.openSync(lock, "wx", 0o600)
-			const owner = { pid: process.pid, token: randomBytes(16).toString("hex") }
-			try {
-				fs.writeFileSync(descriptor, JSON.stringify(owner))
-				fs.fsyncSync(descriptor)
-			} catch (error) {
-				fs.closeSync(descriptor)
-				try {
-					fs.unlinkSync(lock)
-				} catch {
-					// Preserve the original lock initialization error.
-				}
-				throw error
-			}
-			const identity = fs.fstatSync(descriptor)
-			return () => {
-				fs.closeSync(descriptor)
-				const currentOwner = readOwner()
-				const current = statOf(lock)
-				if (
-					currentOwner?.token !== owner.token ||
-					currentOwner.pid !== owner.pid ||
-					!current ||
-					current.dev !== identity.dev ||
-					current.ino !== identity.ino
-				)
-					return
-				try {
-					fs.unlinkSync(lock)
-				} catch (error) {
-					if (!isNotFound(error)) throw error
-				}
-			}
-		} catch (error) {
-			if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error
-
-			const stat = statOf(lock)
-			const owner = readOwner()
-			if (stat && Date.now() - stat.mtimeMs > config.lockStaleMs && (!owner || !processIsAlive(owner.pid))) {
-				const recovery = `${lock}.recovery`
-				let releaseRecovery: (() => void) | null = null
-				let removed = false
-				try {
-					releaseRecovery = lockfile.lockSync(recovery, {
-						lockfilePath: recovery,
-						realpath: false,
-						stale: Math.max(5000, config.lockStaleMs),
-						retries: 0,
-					})
-					const current = statOf(lock)
-					const currentOwner = readOwner()
-					if (
-						current &&
-						Date.now() - current.mtimeMs > config.lockStaleMs &&
-						(!currentOwner || !processIsAlive(currentOwner.pid))
-					) {
-						fs.unlinkSync(lock)
-						removed = true
-					}
-				} catch (recoveryError) {
-					if ((recoveryError as NodeJS.ErrnoException).code !== "ELOCKED") throw recoveryError
-				} finally {
-					releaseRecovery?.()
-				}
-				if (removed) continue
-			}
-
-			if (attempt >= config.lockRetries) throw new Error(`Memory store is busy: ${file}`)
-			sleepSync(config.lockRetryMs * (attempt + 1))
-		}
+		const release = tryLock(`${file}.lock`, config.lockStaleMs)
+		if (release) return release
+		if (attempt >= config.lockRetries) throw new Error(`Memory store is busy: ${file}`)
+		sleepSync(config.lockRetryMs * (attempt + 1))
 	}
 }
 

@@ -211,12 +211,25 @@ describe("locking", () => {
 		const lock = `${file}.lock`
 		fs.mkdirSync(path.dirname(file), { recursive: true })
 		fs.writeFileSync(lock, JSON.stringify({ pid: process.pid, token: "live-owner" }))
-		const old = new Date(Date.now() - 60_000)
+		const old = new Date(Date.now() - 10_000)
 		fs.utimesSync(lock, old, old)
 
 		expect(() => updateStore(file, config, () => {})).toThrow("busy")
 		expect(fs.existsSync(lock)).toBe(true)
 		fs.unlinkSync(lock)
+	})
+
+	test("breaks a very old lock even if its process id is in use again", () => {
+		// Regression: after a crash and a restart another program can have the id,
+		// and the store stayed "busy" until the lock was deleted by hand.
+		const config = freshConfig({ lockStaleMs: 1000 })
+		const file = globalPath(config.dir)
+		fs.writeFileSync(`${file}.lock`, JSON.stringify({ pid: process.pid, token: "before-the-restart" }))
+		const old = new Date(Date.now() - 3_600_000)
+		fs.utimesSync(`${file}.lock`, old, old)
+
+		updateStore(file, config, (data) => data.memories.push(memory()))
+		expect(fs.existsSync(`${file}.lock`)).toBe(false)
 	})
 
 	test("allows only one process to recover a stale lock", () => {
@@ -413,11 +426,17 @@ describe("project isolation", () => {
 		fs.mkdirSync(worktree)
 		const legacy = legacyProjectPath(config.dir, worktree)
 		writeStore(legacy, [memory({ content: "legacy project memory" })])
-		fs.writeFileSync(`${legacy}.lock`, JSON.stringify({ pid: process.pid, token: "old-writer" }))
+		const id = crypto.randomUUID()
+		fs.mkdirSync(path.join(worktree, ".opencode"))
+		fs.writeFileSync(projectIdPath(worktree), id)
 
-		expect(() => projectPath(config, worktree)).toThrow("Failed to migrate")
-		expect(fs.existsSync(legacy)).toBe(true)
-		fs.unlinkSync(`${legacy}.lock`)
+		for (const busy of [legacy, path.join(path.dirname(legacy), `${id}.json`)]) {
+			fs.writeFileSync(`${busy}.lock`, JSON.stringify({ pid: process.pid, token: "old-writer" }))
+			expect(() => projectPath(config, worktree)).toThrow("Failed to migrate")
+			expect(fs.existsSync(legacy)).toBe(true)
+			fs.unlinkSync(`${busy}.lock`)
+			expect(fs.readdirSync(path.dirname(legacy)).filter((f) => f.endsWith(".lock"))).toEqual([])
+		}
 		expect(projectPath(config, worktree)).not.toBe(legacy)
 	})
 

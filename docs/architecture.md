@@ -202,7 +202,8 @@ src/
   config.ts       defaults, bounds, and option resolution
   context.ts      the context handed to hooks and tools
   types.ts        Memory and store types
-  store.ts        paths, validation, locking, atomic writes
+  store.ts        paths, project identity, validation, atomic writes
+  lock.ts         lock files, and recovering abandoned ones
   embedding.ts    model lifecycle and the two embed paths
   embedder-client.ts  spawns the embedder process and speaks its protocol
   embedder-worker.ts  the embedder process itself, never imported by the plugin

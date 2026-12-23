@@ -83,6 +83,20 @@ describe("entry point", () => {
 		expect(typeof plugin.server).toBe("function")
 		expect(typeof plugin.setup).toBe("function")
 	})
+
+	test("leaves the process it is loaded into alone", () => {
+		// Regression: a dependency replaced process.emit, process.reallyExit and
+		// fs.close in OpenCode, and listened to its signals.
+		const entry = path.join(import.meta.dir, "..", "src", "index.ts")
+		const script = `
+			import fs from "node:fs"
+			const state = () => [process.emit, process.reallyExit, fs.close, fs.closeSync, process.listenerCount("SIGTERM")]
+			const before = state()
+			await import(${JSON.stringify(entry)})
+			process.stdout.write(String(state().every((value, i) => value === before[i])))
+		`
+		expect(Bun.spawnSync([process.execPath, "-e", script]).stdout.toString()).toBe("true")
+	})
 })
 
 describe("project folder", () => {
