@@ -239,12 +239,19 @@ describe("the real worker", () => {
 			`import * as fs from "node:fs"
 			const cacheDir = ${JSON.stringify(path.join(root, "cache"))}
 			export const env = { cacheDir }
-			export async function pipeline(task, model, { local_files_only }) {
-				if (!fs.existsSync(cacheDir + "/model")) {
+			const file = cacheDir + "/m/onnx/model.onnx"
+			export async function pipeline(task, model, { local_files_only, progress_callback }) {
+				if (!fs.existsSync(file)) {
+					// The real one asks the network here, which may never answer.
+					if (local_files_only && !fs.existsSync(cacheDir + "/download.lock")) await new Promise(() => {})
 					if (local_files_only) throw new Error("not on disk")
 					fs.appendFileSync(${JSON.stringify(path.join(root, "downloads"))}, "x")
+					fs.mkdirSync(cacheDir + "/m/onnx", { recursive: true })
+					// As old as the lock of a download that takes hours.
+					fs.utimesSync(cacheDir + "/download.lock", new Date(0), new Date(0))
+					progress_callback()
 					await new Promise((resolve) => setTimeout(resolve, 700))
-					fs.writeFileSync(cacheDir + "/model", "")
+					fs.writeFileSync(file, "")
 				}
 				return async (text) => ({ tolist: () => [[text.length]] })
 			}`,
@@ -301,9 +308,10 @@ describe("the real worker", () => {
 		first.stdin.end()
 
 		await second.exited
-		expect(fs.existsSync(path.join(root, "cache", "model"))).toBe(false)
+		const model = path.join(root, "cache", "m", "onnx", "model.onnx")
+		expect(fs.existsSync(model)).toBe(false)
 		await first.exited
-		expect(fs.existsSync(path.join(root, "cache", "model"))).toBe(true)
+		expect(fs.existsSync(model)).toBe(true)
 		expect(downloads()).toBe(1)
 		fs.rmSync(root, { recursive: true, force: true })
 	})

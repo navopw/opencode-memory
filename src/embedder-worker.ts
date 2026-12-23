@@ -109,20 +109,23 @@ type Extractor = (
 
 async function loadModel(): Promise<Extractor> {
 	const { env, pipeline } = await import("@huggingface/transformers")
-	const load = (local_files_only: boolean) =>
-		pipeline("feature-extraction", config.model, { local_files_only }) as unknown as Promise<Extractor>
+	const load = (local_files_only: boolean, progress_callback?: () => void) =>
+		pipeline("feature-extraction", config.model, { local_files_only, progress_callback }) as unknown as Promise<Extractor>
 	const loadLocal = () => load(true).catch(() => null)
 
-	const local = await loadLocal()
+	// Looked up here first: even for local files only, the library asks the network
+	// about missing ones, which can hang.
+	const cacheDir = env.cacheDir as string
+	const local = fs.existsSync(path.join(cacheDir, config.model, "onnx", "model.onnx")) && (await loadLocal())
 	if (local) return local
 
 	send({ downloading: true })
 	// Several OpenCode windows can start at once. One downloads, the others wait
 	// for its files.
-	const cacheDir = env.cacheDir as string
 	fs.mkdirSync(cacheDir, { recursive: true })
+	const lockFile = path.join(cacheDir, "download.lock")
 	let lock: Lock | null
-	while (!(lock = tryLock(path.join(cacheDir, "download.lock"), 60_000))) {
+	while (!(lock = tryLock(lockFile, 60_000))) {
 		await new Promise((resolve) => setTimeout(resolve, 500))
 	}
 	downloading = true
@@ -133,7 +136,15 @@ async function loadModel(): Promise<Extractor> {
 		for (const name of fs.readdirSync(cacheDir, { recursive: true }) as string[]) {
 			if (/\.tmp\.\d+\./.test(name)) fs.rmSync(path.join(cacheDir, name), { force: true })
 		}
-		return await load(false)
+		return await load(false, () => {
+			// Keeps the lock from looking abandoned while the download makes progress,
+			// or on a slow line another window would delete it halfway and start over.
+			try {
+				fs.utimesSync(lockFile, new Date(), new Date())
+			} catch {
+				// Only a hint for the others.
+			}
+		})
 	} finally {
 		downloading = false
 		lock.release()
