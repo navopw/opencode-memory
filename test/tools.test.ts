@@ -101,7 +101,11 @@ describe("memory_save", () => {
 		for (const embedder of ["ok", "broken"] as const) {
 			const { call } = setup({}, embedder)
 			await call("memory_save", { content: "Prefers dark mode", scope: "global" })
-			expect(await call("memory_save", { content: "Prefers dark mode" })).toContain("similar global memory")
+			const refused = await call("memory_save", { content: "Prefers dark mode" })
+			expect(refused).toContain("similar global memory")
+			// Not to "revise" it: that would change it for every other project too.
+			expect(refused).not.toContain("memory_update")
+			expect(refused).toContain("force=true")
 
 			await call("memory_save", { content: "Uses tabs" })
 			expect(await call("memory_save", { content: "Uses tabs", scope: "global" })).toContain("Saved global memory")

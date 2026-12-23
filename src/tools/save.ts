@@ -51,10 +51,14 @@ export const saveTool = ({ config }: PluginContext) =>
 						.filter((x) => x.s >= config.duplicateThreshold)
 						.sort((a, b) => b.s - a.s)
 					if (best) {
+						// Changing a global memory for the sake of one project changes it for all.
+						const advice =
+							best.scope === scope
+								? "Use memory_update with that id to revise it, or call memory_save again with force=true if this is genuinely distinct."
+								: "It already applies here, so there is nothing to do if both say the same. If this project differs from it, call memory_save again with force=true, and leave the global memory as it is."
 						return (
 							`Not saved: a very similar ${best.scope} memory already exists (similarity ${best.s.toFixed(2)}).\n` +
-							`${formatMemory(best.m, best.scope, { full: true })}\n\n` +
-							"Use memory_update with that id to revise it, or call memory_save again with force=true if this is genuinely distinct."
+							`${formatMemory(best.m, best.scope, { full: true })}\n\n${advice}`
 						)
 					}
 				}
