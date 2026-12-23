@@ -61,9 +61,13 @@ function ensureProjectId(worktree: string, create: boolean): string | null {
 	if (!marker && !kept && !create) return null
 
 	const id = marker ?? writeProjectId(file, kept ?? randomUUID()) ?? kept ?? null
-	if (id && id !== kept) {
+	// The first id stays: the marker can change with a branch that contains one,
+	// and is gone when that branch is left.
+	if (id && !kept) {
 		try {
-			fs.writeFileSync(gitFile, `${id}\n`, { mode: 0o600 })
+			// Whatever is there is no id. It could be a link, and is not written through.
+			remove(gitFile)
+			fs.writeFileSync(gitFile, `${id}\n`, { mode: 0o600, flag: "wx" })
 		} catch {
 			// Not a git checkout, or a read-only one. The marker is enough.
 		}

@@ -395,6 +395,42 @@ describe("project isolation", () => {
 		}
 	})
 
+	test("finds the same store after visiting a branch that contains a marker", () => {
+		// git replaces an ignored file without asking, and deletes it on the way back.
+		const config = freshConfig()
+		const repo = path.join(config.dir, "repo")
+		fs.mkdirSync(path.join(repo, ".opencode"), { recursive: true })
+		git(repo, "init", "-q", "-b", "main")
+		fs.writeFileSync(path.join(repo, ".gitignore"), ".opencode/memory-id\n")
+		git(repo, "add", ".")
+		git(repo, "commit", "-q", "-m", "first")
+		git(repo, "checkout", "-q", "-b", "theirs")
+		fs.writeFileSync(projectIdPath(repo), crypto.randomUUID())
+		git(repo, "add", "-f", ".")
+		git(repo, "commit", "-q", "-m", "their marker")
+		git(repo, "checkout", "-q", "main")
+
+		const store = projectPath(config, repo, true)
+		git(repo, "checkout", "-q", "theirs")
+		expect(projectPath(config, repo)).not.toBe(store)
+		git(repo, "checkout", "-q", "main")
+		expect(projectPath(config, repo)).toBe(store)
+	})
+
+	test("does not write through a link in the git folder", () => {
+		// An unpacked archive can contain one, unlike a clone.
+		const config = freshConfig()
+		const repo = path.join(config.dir, "repo")
+		const target = path.join(config.dir, "target")
+		fs.mkdirSync(path.join(repo, ".git"), { recursive: true })
+		fs.writeFileSync(target, "precious")
+		fs.symlinkSync(target, path.join(repo, ".git", "opencode-memory-id"))
+		const store = projectPath(config, repo, true)
+		expect(fs.readFileSync(target, "utf8")).toBe("precious")
+		fs.unlinkSync(projectIdPath(repo))
+		expect(projectPath(config, repo)).toBe(store)
+	})
+
 	test("gives a new clone its own store", () => {
 		const config = freshConfig()
 		const repo = path.join(config.dir, "repo")
