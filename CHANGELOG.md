@@ -49,6 +49,9 @@ All notable changes to this project are documented here. The format follows
 - Without the search model, long and German messages no longer add memories that
   only share common words with them.
 - `memory_recall` finds a word inside a long memory that is about many things.
+- A pinned memory that is too long for the system prompt, or beyond `maxPinned`,
+  is added to a matching message like any other. It was left out everywhere. When
+  a long one is pinned, the agent is told that it will be cut off.
 - The first message of a session, or after a long pause, is matched by meaning if
   the search model is on disk. It waits for the model for about a second, at most
   `hookTimeoutMs`. Until now it was matched on keywords alone. A download is still

@@ -4,7 +4,7 @@ import type { PluginContext } from "../context.ts"
 import { embed } from "../embedding.ts"
 import { droppedRecords, findMemory } from "../memories.ts"
 import { roundVector, updateStore } from "../store.ts"
-import { contentSchema, droppedNote, embedderNote, tagsSchema, typeSchema } from "./shared.ts"
+import { contentSchema, droppedNote, embedderNote, pinnedNote, tagsSchema, typeSchema } from "./shared.ts"
 
 export const updateTool = ({ config }: PluginContext) =>
 	tool({
@@ -46,7 +46,7 @@ export const updateTool = ({ config }: PluginContext) =>
 
 				if (!memory) return `No memory with id ${args.id}.`
 				const note = changesContent ? embedderNote(vector !== null) : ""
-				return `Updated ${found.scope} memory ${memory.id}${note}:\n${memory.content}`
+				return `Updated ${found.scope} memory ${memory.id}${note}:\n${memory.content}${pinnedNote(memory)}`
 			} catch (e) {
 				return `Failed to update memory: ${e}`
 			}

@@ -24,6 +24,7 @@ random ID, not your memories. Add it to `.gitignore`; see
 ## Pinned memories
 
 A pinned memory is part of every session, whatever you ask. Use it for a few short
-standing instructions: up to 10 are included, each cut off after 140 characters. Other memories are listed in short when they are recent,
-and added in full when they fit your message; see
+standing instructions: up to 10 are included, each cut off after 140 characters.
+Other memories are listed in short when they are recent, and added in full when
+they fit your message; see
 [Context injection](architecture.md#context-injection).

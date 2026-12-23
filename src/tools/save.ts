@@ -6,7 +6,7 @@ import { contentKey, storeFor } from "../memories.ts"
 import { cosine, isComparable } from "../scoring.ts"
 import { loadStore, newId, roundVector, updateStore } from "../store.ts"
 import type { Memory, Scope } from "../types.ts"
-import { contentSchema, embedderNote, formatMemory, scopeSchema, tagsSchema, typeSchema } from "./shared.ts"
+import { contentSchema, embedderNote, formatMemory, pinnedNote, scopeSchema, tagsSchema, typeSchema } from "./shared.ts"
 
 export const saveTool = ({ config }: PluginContext) =>
 	tool({
@@ -86,7 +86,7 @@ export const saveTool = ({ config }: PluginContext) =>
 					return { memory, updated: false }
 				})
 
-				return `${result.updated ? "Updated existing" : "Saved"} ${scope} memory ${result.memory.id}${embedderNote(embedding.length > 0)}:\n${result.memory.content}`
+				return `${result.updated ? "Updated existing" : "Saved"} ${scope} memory ${result.memory.id}${embedderNote(embedding.length > 0)}:\n${result.memory.content}${pinnedNote(result.memory)}`
 			} catch (e) {
 				return `Failed to save memory: ${e}`
 			}

@@ -179,7 +179,22 @@ describe("message hook", () => {
 		expect(stored.embeddingModel).toBe(embeddingSignature(config))
 	})
 
-	test("never injects pinned memories, which are already in the system prompt", async () => {
+	test("injects a pinned memory that the system prompt could not show, or only in part", async () => {
+		// Regression: these were left out of both places.
+		const config = freshConfig({ maxPinned: 1 })
+		useEmbedder(config)
+		const content = "Deploys go through the staging cluster first"
+		const older = await embedded({ id: "older", content, pinned: true, updatedAt: 1 })
+		const newer = await embedded({ id: "newer", content: "Reply in German", pinned: true })
+		writeStore(globalPath(config.dir), [older, newer])
+		expect(injected(await runMessage(createHooks(ctxFor(config)), content))).toContain("staging")
+
+		const long = `${content}, ${"then ".repeat(40)}`
+		writeStore(globalPath(config.dir), [await embedded({ content: long, pinned: true })])
+		expect(injected(await runMessage(createHooks(ctxFor(config)), long))).toContain(JSON.stringify(long))
+	})
+
+	test("never injects pinned memories that are already in the system prompt", async () => {
 		const config = freshConfig()
 		useEmbedder(config)
 		writeStore(globalPath(config.dir), [

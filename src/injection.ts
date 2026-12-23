@@ -2,7 +2,7 @@ import { REMEMBER_PATTERN } from "./config.ts"
 import type { PluginContext } from "./context.ts"
 import { embedInTime, isEmbedderReady } from "./embedding.ts"
 import { backfill, collect, droppedRecords, label } from "./memories.ts"
-import { coreBlock } from "./prompt.ts"
+import { coreBlock, shownPinned } from "./prompt.ts"
 import { queryParts, selectMemories, tokenize } from "./scoring.ts"
 
 const MAX_TRACKED_SESSIONS = 500
@@ -66,8 +66,10 @@ export function createInjector(ctx: PluginContext, state = newInjectionState()) 
 
 				const seen = injectedAt.get(sessionID) ?? new Map<string, number>()
 				injectedAt.set(sessionID, seen)
-				const candidates = collect(config, worktree, "all").filter(
-					({ m }) => !m.pinned && (seen.get(m.id) ?? -Infinity) <= turn - config.reinjectAfterTurns,
+				const all = collect(config, worktree, "all")
+				const shown = shownPinned(config, all)
+				const candidates = all.filter(
+					({ m }) => !shown.has(m.id) && (seen.get(m.id) ?? -Infinity) <= turn - config.reinjectAfterTurns,
 				)
 				if (!candidates.length) return blocks
 

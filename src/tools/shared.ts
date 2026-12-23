@@ -1,5 +1,5 @@
 import { tool } from "@opencode-ai/plugin"
-import { oneLine } from "../memories.ts"
+import { isCutOff, oneLine } from "../memories.ts"
 import { MEMORY_TYPES, type Memory, type Scope } from "../types.ts"
 
 export const typeSchema = tool.schema.enum(MEMORY_TYPES)
@@ -26,6 +26,12 @@ export function formatMemory(
 	if (m.tags.length) meta.push(`tags: ${m.tags.join(", ")}`)
 	return meta.length ? `${head}  (${meta.join(", ")})` : head
 }
+
+/** Tells the model while it can still shorten the text. */
+export const pinnedNote = (m: Memory) =>
+	m.pinned && isCutOff(m.content)
+		? "\n\nNote: every session sees only the first 140 characters of a pinned memory. Shorten it with memory_update, or split it."
+		: ""
 
 export const embedderNote = (embedded: boolean) =>
 	embedded ? "" : " (embedder unavailable, keyword search only)"

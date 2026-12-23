@@ -10,6 +10,9 @@ export const oneLine = (s: string, max = 140) => {
 	return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat
 }
 
+/** Whether the system prompt, which gives each memory one line, shows all of it. */
+export const isCutOff = (content: string) => oneLine(content) !== oneLine(content, Infinity)
+
 export const contentKey = (content: string) => content.replace(/\s+/g, " ").trim().toLowerCase()
 
 export const label = (m: Memory, scope: Scope) => `[${m.type}${scope === "project" ? ", project" : ""}]`

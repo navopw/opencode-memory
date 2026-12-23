@@ -1,5 +1,5 @@
 import type { Config } from "./config.ts"
-import { collect, label, oneLine } from "./memories.ts"
+import { collect, isCutOff, label, oneLine } from "./memories.ts"
 import type { ScopedMemory } from "./types.ts"
 
 export const CORE_INSTRUCTIONS = [
@@ -11,6 +11,13 @@ export const CORE_INSTRUCTIONS = [
 const newestFirst = (a: ScopedMemory, b: ScopedMemory) => b.m.updatedAt - a.m.updatedAt
 
 const entry = ({ m, scope }: ScopedMemory) => `- ${label(m, scope)} ${JSON.stringify(oneLine(m.content))}`
+
+const pinnedEntries = (config: Config, all: ScopedMemory[]) =>
+	all.filter(({ m }) => m.pinned).sort(newestFirst).slice(0, config.maxPinned)
+
+/** Pinned memories the system prompt has already shown the model completely. */
+export const shownPinned = (config: Config, all: ScopedMemory[]) =>
+	new Set(pinnedEntries(config, all).filter(({ m }) => !isCutOff(m.content)).map(({ m }) => m.id))
 
 /**
  * The text depends on the stored memories only, so it stays the same between
@@ -24,7 +31,7 @@ export function coreBlock(config: Config, worktree: string): string | null {
 	if (!all.length) return null
 
 	const cutoff = Date.now() - config.indexMaxAgeDays * 864e5
-	const pinned = all.filter(({ m }) => m.pinned).slice(0, config.maxPinned)
+	const pinned = pinnedEntries(config, all)
 	const recent = all.filter(({ m }) => !m.pinned && m.updatedAt >= cutoff).slice(0, config.maxIndexLines)
 
 	const lines = [...CORE_INSTRUCTIONS]

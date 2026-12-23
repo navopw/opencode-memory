@@ -115,6 +115,15 @@ describe("memory_save", () => {
 		expect(loadStore(projectPath(config, worktree), config).data.memories[0].embeddingModel).toBeNull()
 	})
 
+	test("points out that a long pinned memory is cut off", async () => {
+		const { call } = setup()
+		const content = `Never push to main ${"or to a release branch ".repeat(8)}unless asked`
+		const saved = await call("memory_save", { content, pinned: true })
+		expect(saved).toContain("first 140 characters")
+		const id = saved.match(/memory (\S+):/)![1]
+		expect(await call("memory_update", { id, content: "Never push to main unless asked" })).not.toContain("first 140")
+	})
+
 	test("rejects whitespace-only content", async () => {
 		const { call } = setup()
 		expect(await call("memory_save", { content: "   " })).toContain("nothing saved")

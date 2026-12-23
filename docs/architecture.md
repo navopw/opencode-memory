@@ -75,8 +75,8 @@ stored memories only, so it stays byte-identical between turns and does not
 invalidate prompt caching upstream.
 
 The message hook separately searches both scopes for the current user message.
-It injects matching, unpinned memories as an extra text part inside a
-`<memory-context>` block. Entries are JSON-quoted and explicitly marked as user
+It injects the matching ones as an extra text part inside a `<memory-context>`
+block, except for pinned memories that the system prompt already shows in full. Entries are JSON-quoted and explicitly marked as user
 data, not instructions. A memory is not injected into the same session again
 for eight turns; because injected parts stay in the session transcript, this
 prevents repeated entries rather than reducing the tokens already sent.
