@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-23
+
 ### Added
 
 - Support for OpenCode 2 (2.6.7 or newer). The same package and the same entry
