@@ -52,6 +52,29 @@ describe("config", () => {
 		expect(e5.injectThreshold).toBe(0.91)
 	})
 
+	test("pins the default model to a commit, and no model the user has chosen", () => {
+		expect(resolveConfig({}, {}).config.revision).toMatch(/^[0-9a-f]{40}$/)
+		// The commit of the default model does not exist in any other repository.
+		for (const model of ["Xenova/paraphrase-multilingual-MiniLM-L12-v2", "someone/mystery-model"])
+			expect(resolveConfig({ embeddingModel: model }, {}).config.revision).toBe("")
+		expect(resolveConfig({ revision: "main" }, {}).warnings.join()).toContain('unknown option "revision"')
+	})
+
+	test("another model or an own threshold stays as it is when the default model changes", () => {
+		const former = resolveConfig({ embeddingModel: "Xenova/paraphrase-multilingual-MiniLM-L12-v2" }, {}).config
+		expect(former).toMatchObject({ injectThreshold: 0.59, duplicateThreshold: 0.92, pooling: "mean" })
+		// The vectors that every version up to 0.5.0 has stored.
+		expect(embeddingSignature(former)).toBe("Xenova/paraphrase-multilingual-MiniLM-L12-v2#mean")
+
+		const own = resolveConfig({ injectThreshold: 0.7, duplicateThreshold: 0.99 }, {}).config
+		expect(own).toMatchObject({ embeddingModel: DEFAULTS.embeddingModel, injectThreshold: 0.7, duplicateThreshold: 0.99 })
+	})
+
+	test("another commit of the model invalidates stored vectors", () => {
+		expect(embeddingSignature(DEFAULTS)).toBe(`${DEFAULTS.embeddingModel}@${DEFAULTS.revision.slice(0, 7)}#mean`)
+		expect(embeddingSignature({ ...DEFAULTS, revision: "0123456789" })).not.toBe(embeddingSignature(DEFAULTS))
+	})
+
 	test("guesses a profile by family for an unbenchmarked model", () => {
 		expect(resolveConfig({ embeddingModel: "someone/bge-tiny-en" }, {}).config.pooling).toBe("cls")
 		expect(resolveConfig({ embeddingModel: "someone/e5-tiny" }, {}).config.documentPrefix).toBe("passage: ")

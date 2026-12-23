@@ -109,7 +109,7 @@ export function diversify<T extends { m: Memory }>(config: Config, hits: T[], k:
 	return out
 }
 
-/** About as much as these models read at once in training. */
+/** About as much as the smaller models read at once in training. */
 const PART_LENGTH = 500
 
 /**

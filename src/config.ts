@@ -88,6 +88,13 @@ export type ModelProfile = Pick<
  * that have actually been benchmarked are listed here.
  */
 export const MODEL_PROFILES: Record<string, ModelProfile> = {
+	"hotchpotch/bekko-embedding-v1-a25m": {
+		revision: "44f0b8af0f487acd0ccf1a7cb7ae7a29a6dfc09c",
+		pooling: "mean",
+		queryPrefix: "",
+		documentPrefix: "",
+		injectThreshold: 0.52,
+	},
 	"Xenova/paraphrase-multilingual-MiniLM-L12-v2": {
 		revision: "",
 		pooling: "mean",
@@ -128,16 +135,16 @@ export function profileFor(model: string): ModelProfile {
 }
 
 /**
- * Multilingual by default: it has the best cross-lingual recall in the expanded
- * benchmark while retaining strong overall ranking, and its wide similarity gap
- * makes the fixed injection threshold forgiving.
+ * Multilingual, and the best ranking of the models in the benchmark, above all
+ * when question and memory are in different languages. Half the download and half
+ * the memory of the default before it.
  */
-export const DEFAULT_MODEL = "Xenova/paraphrase-multilingual-MiniLM-L12-v2"
+export const DEFAULT_MODEL = "hotchpotch/bekko-embedding-v1-a25m"
 
 export const DEFAULTS: Config = {
 	dir: path.join(os.homedir(), ".config", "opencode", "memory"),
 	embeddingModel: DEFAULT_MODEL,
-	// Supplies pooling, both prefixes, and injectThreshold for the default model.
+	// Supplies everything that depends on the model.
 	...profileFor(DEFAULT_MODEL),
 	topK: 5,
 	keywordMinHits: 2,
@@ -275,9 +282,10 @@ export function resolveConfig(
 }
 
 /**
- * Identifies which settings produced a stored vector. Pooling and the document
- * prefix change the vector as much as the model does, so all three are compared
- * before a stored embedding is trusted; a change re-embeds via the backfill.
+ * Identifies which settings produced a stored vector. The revision, pooling and
+ * the document prefix change the vector as much as the model does, so all of them
+ * are compared before a stored embedding is trusted; a change re-embeds via the
+ * backfill.
  */
 export const embeddingSignature = (config: Config) =>
-	`${config.embeddingModel}#${config.pooling}${config.documentPrefix ? `#${config.documentPrefix.trim()}` : ""}`
+	`${config.embeddingModel}${config.revision && `@${config.revision.slice(0, 7)}`}#${config.pooling}${config.documentPrefix ? `#${config.documentPrefix.trim()}` : ""}`
