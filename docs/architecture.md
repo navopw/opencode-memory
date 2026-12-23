@@ -39,14 +39,14 @@ need [Install](install.md) and [Tools](tools.md).
 +-----------------------+     +-----------------------+    |
 | New user message      |---->| Message hook          |    |
 +-----------------------+     |                       |    |
-                              | 1. Embed query if the |
-                              |    model is resident  |    |
+                              | 1. Embed query, wait  |
+                              |    briefly for model  |    |
                               | 2. Score both stores  |    |
                               | 3. Diversify matches  |    |
                               | 4. Select up to 5     |----+
                               +-----------+-----------+
                                           |
-                              Model not resident, or
+                              No model in time, or
                               memory has no vector?
                                           |
                                           v
@@ -123,9 +123,9 @@ dependency for both versions because the tool schemas are built with it.
 
 ### Retrieval without a vector
 
-The model is loaded in the background and hooks never wait for it, so the first
-messages after a cold start are scored on keywords alone rather than stalling
-for the download.
+The model is loaded in the background. The message hook waits for it up to
+`hookTimeoutMs`, which is enough to load it from disk, but it never waits for a
+download: until the model is there, messages are scored on keywords alone.
 
 A memory can also lack a usable vector: it was saved during a model outage, or
 `embeddingModel` was changed since. Cosine similarity against such a memory is

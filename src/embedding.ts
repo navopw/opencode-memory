@@ -7,6 +7,8 @@ type EmbedderState = {
 	/** Set once the model is loaded, so callers can check readiness without awaiting. */
 	fn: EmbedFn | null
 	promise: Promise<EmbedFn | null> | null
+	/** Resolves when the load turns out to be a download, which hooks do not wait for. */
+	downloading: Promise<null> | null
 	failedAt: number
 	/** Absent when a test installed an embedder directly. */
 	child: Embedder | null
@@ -23,10 +25,20 @@ let generations = 0
 // pooling or prefix do not share one extractor.
 const registry = new Map<string, EmbedderState>()
 
+const newState = (): EmbedderState => ({
+	fn: null,
+	promise: null,
+	downloading: null,
+	failedAt: 0,
+	child: null,
+	loading: null,
+	generation: ++generations,
+})
+
 const stateFor = (model: string): EmbedderState => {
 	let state = registry.get(model)
 	if (!state) {
-		state = { fn: null, promise: null, failedAt: 0, child: null, loading: null, generation: ++generations }
+		state = newState()
 		registry.set(model, state)
 	}
 	return state
@@ -82,7 +94,7 @@ export const setEmbedderLogger = (log: (message: string) => void) => {
  */
 export function setEmbedder(model: string, fn: EmbedFn | null) {
 	registry.get(model)?.child?.kill()
-	registry.set(model, { fn, promise: null, failedAt: fn ? 0 : Date.now(), child: null, loading: null, generation: ++generations })
+	registry.set(model, { ...newState(), fn, failedAt: fn ? 0 : Date.now() })
 }
 
 export const isEmbedderReady = (config: Config) => stateFor(embeddingSignature(config)).fn !== null
@@ -99,6 +111,10 @@ function loadEmbedder(config: Config): Promise<EmbedFn | null> {
 
 	const loading = new AbortController()
 	state.loading = loading
+	let onDownload = () => {}
+	state.downloading = new Promise((resolve) => {
+		onDownload = () => resolve(null)
+	})
 	state.promise = (async () => {
 		// Identifies this attempt. onExit must not close over the embedder it is
 		// handed to, because it can fire before that binding is initialised: a
@@ -121,7 +137,7 @@ function loadEmbedder(config: Config): Promise<EmbedFn | null> {
 		}
 
 		try {
-			const embedder = await startEmbedder(config, { onWarn: warn, onExit }, loading.signal)
+			const embedder = await startEmbedder(config, { onWarn: warn, onDownload, onExit }, loading.signal)
 			// A worker that died between reporting ready and getting here must not
 			// be installed, or every later call would use a dead pipe.
 			if (!embedder || exited) {
@@ -158,18 +174,20 @@ const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T | null> =>
 	})
 
 /**
- * Embeds only if the model is already resident. The first model load downloads
- * weights and can take minutes, and hooks run on every user message, so waiting
- * here would stall every turn for the full timeout.
+ * Embeds within hookTimeoutMs, for hooks, which run on every user message. A
+ * model that is on disk takes about a second to load, and is worth waiting for:
+ * otherwise the first message of a session, or after an idle exit, would be
+ * matched on keywords alone. A download can take minutes and is not waited for.
  */
-export async function embedIfReady(config: Config, text: string, isQuery: boolean): Promise<number[] | null> {
-	const state = stateFor(embeddingSignature(config))
-	if (!state.fn) {
-		warmEmbedder(config)
-		return null
+export async function embedInTime(config: Config, text: string, isQuery: boolean): Promise<number[] | null> {
+	const load = loadEmbedder(config)
+	const { downloading } = stateFor(embeddingSignature(config))
+	const run = async () => {
+		const fn = await Promise.race([load, downloading ?? load])
+		return fn ? fn(text, isQuery) : null
 	}
 	try {
-		return await withTimeout(state.fn(text, isQuery), config.hookTimeoutMs)
+		return await withTimeout(run(), config.hookTimeoutMs)
 	} catch {
 		return null
 	}

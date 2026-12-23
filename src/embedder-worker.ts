@@ -12,6 +12,7 @@
  *   in   {"id":1,"text":"...","isQuery":true}
  *   out  {"id":1,"vector":[...]}  |  {"id":1,"error":"..."}
  *   boot {"ready":true}           |  {"ready":false,"error":"..."}
+ *        {"downloading":true} before either, if the model is not on disk yet
  */
 import * as fs from "node:fs"
 
@@ -99,7 +100,12 @@ type Extractor = (
 let extractor: Extractor
 try {
 	const { pipeline } = await import("@huggingface/transformers")
-	extractor = (await pipeline("feature-extraction", config.model)) as unknown as Extractor
+	const load = (local_files_only: boolean) =>
+		pipeline("feature-extraction", config.model, { local_files_only }) as unknown as Promise<Extractor>
+	extractor = await load(true).catch(() => {
+		send({ downloading: true })
+		return load(false)
+	})
 	send({ ready: true })
 } catch (e) {
 	sendFatal({ ready: false, error: String(e) })

@@ -41,6 +41,10 @@ All notable changes to this project are documented here. The format follows
 - `memory_recall` returns memories in full. It cut them off after 400 characters,
   so an update based on that lost the rest. `memory_list` stays an overview, and
   now says when it does not show everything.
+- The first message of a session, or after a long pause, is matched by meaning if
+  the search model is on disk. It waits for the model for about a second, at most
+  `hookTimeoutMs`. Until now it was matched on keywords alone. A download is still
+  not waited for.
 - An embedder process that timed out before it was asked anything no longer counts
   as a crash, which switched to keyword search for five minutes.
 - Loading the plugin no longer changes `process.emit`, `process.reallyExit` and

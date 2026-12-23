@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url"
 import { DEFAULTS, resolveConfig, type Config } from "../src/config.ts"
 import {
 	embed,
-	embedIfReady,
+	embedInTime,
 	holdEmbedder,
 	isEmbedderReady,
 	resetEmbedders,
@@ -184,9 +184,22 @@ describe("out-of-process embedder", () => {
 		fs.rmSync(log, { force: true })
 	})
 
-	test("embedIfReady never waits for a cold worker", async () => {
-		const config = configFor("ready")
-		expect(await embedIfReady(config, "hello", true)).toBeNull()
+	test("embedInTime waits for a model that only has to be loaded", async () => {
+		expect(await embedInTime(configFor("ready"), "hello", true)).not.toBeNull()
+	})
+
+	test("embedInTime waits no longer than the hook timeout", async () => {
+		const started = Date.now()
+		expect(await embedInTime(configFor("hang", { hookTimeoutMs: 100 }), "hello", true)).toBeNull()
+		expect(Date.now() - started).toBeLessThan(1000)
+	})
+
+	test("embedInTime does not wait for a download", async () => {
+		const config = configFor("download", { hookTimeoutMs: 20_000 })
+		const started = Date.now()
+		expect(await embedInTime(config, "hello", true)).toBeNull()
+		expect(await embedInTime(config, "hello again", true)).toBeNull()
+		expect(Date.now() - started).toBeLessThan(5000)
 	})
 })
 

@@ -19,6 +19,8 @@ export type Embedder = { embed: EmbedFn; kill: () => void }
 
 export type EmbedderEvents = {
 	onWarn: (message: string) => void
+	/** The model is not on this machine yet, so loading it can take minutes. */
+	onDownload: () => void
 	/**
 	 * Fired once when the worker is gone, so the caller can drop and respawn it.
 	 * `crashed` is true if it left without ever answering a request it was given.
@@ -162,6 +164,7 @@ export function startEmbedder(
 				events.onWarn(`the embedder could not load ${config.embeddingModel}: ${message.error}`)
 				return settle(null)
 			}
+			if (message.downloading) return events.onDownload()
 			if (typeof message.id !== "number") return
 			const waiter = pending.get(message.id)
 			if (!waiter) return

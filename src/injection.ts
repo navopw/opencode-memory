@@ -1,6 +1,6 @@
 import { REMEMBER_PATTERN } from "./config.ts"
 import type { PluginContext } from "./context.ts"
-import { embedIfReady, isEmbedderReady } from "./embedding.ts"
+import { embedInTime, isEmbedderReady } from "./embedding.ts"
 import { backfill, collect, droppedRecords, label } from "./memories.ts"
 import { coreBlock } from "./prompt.ts"
 import { diversify, isRelevant, score, tokenize } from "./scoring.ts"
@@ -64,21 +64,22 @@ export function createInjector(ctx: PluginContext, state = newInjectionState()) 
 				const turn = touch(sessionID)
 				for (const problem of droppedRecords(config, worktree, "all")) log("warn", problem)
 
-				// Never waits for the model to load, so a cold start does not stall
-				// the turn. Until it is resident, retrieval runs on keywords.
-				const queryEmbedding = await embedIfReady(config, text, true)
+				const seen = injectedAt.get(sessionID) ?? new Map<string, number>()
+				injectedAt.set(sessionID, seen)
+				const candidates = collect(config, worktree, "all").filter(
+					({ m }) => !m.pinned && (seen.get(m.id) ?? -Infinity) <= turn - config.reinjectAfterTurns,
+				)
+				if (!candidates.length) return blocks
+
+				// Without a model in time, retrieval runs on keywords.
+				const queryEmbedding = await embedInTime(config, text, true)
 				const queryTokens = tokenize(text, true)
-				if (!queryEmbedding && !queryTokens.length) return blocks
 
 				// Self-heal in the background: memories saved while the embedder was
 				// down would otherwise never score high enough to be injected.
 				if (isEmbedderReady(config)) void backfill(config, worktree, "all", log)
 
-				const seen = injectedAt.get(sessionID) ?? new Map<string, number>()
-				injectedAt.set(sessionID, seen)
-
-				const scored = collect(config, worktree, "all")
-					.filter(({ m }) => !m.pinned && (seen.get(m.id) ?? -Infinity) <= turn - config.reinjectAfterTurns)
+				const scored = candidates
 					.map((x) => ({ ...x, s: score(config, x.m, queryEmbedding, queryTokens) }))
 					.filter((x) => isRelevant(config, x.m, x.s, queryEmbedding, queryTokens))
 					.sort((a, b) => b.s - a.s)
