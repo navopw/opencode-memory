@@ -70,6 +70,7 @@ export function startEmbedder(
 	const worker = workerPath()
 	const options = {
 		model: config.embeddingModel,
+		revision: config.revision,
 		pooling: config.pooling,
 		queryPrefix: config.queryPrefix,
 		documentPrefix: config.documentPrefix,

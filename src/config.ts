@@ -6,6 +6,8 @@ export type Config = {
 	dir: string
 	/** Embedding model, runs locally on CPU via transformers.js (ONNX). */
 	embeddingModel: string
+	/** Commit of the model repository to load, or empty for its newest state. Not an option. */
+	revision: string
 	/**
 	 * Sentence pooling. Must match how the model was trained: bge uses the CLS
 	 * token, e5 and the MiniLM family average the token vectors. Getting this
@@ -67,7 +69,10 @@ export type Config = {
 
 const BGE_QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
 
-export type ModelProfile = Pick<Config, "pooling" | "queryPrefix" | "documentPrefix" | "injectThreshold">
+export type ModelProfile = Pick<
+	Config,
+	"revision" | "pooling" | "queryPrefix" | "documentPrefix" | "injectThreshold"
+>
 
 /**
  * Everything that has to match the model: the pooling and prefixes it was
@@ -84,24 +89,27 @@ export type ModelProfile = Pick<Config, "pooling" | "queryPrefix" | "documentPre
  */
 export const MODEL_PROFILES: Record<string, ModelProfile> = {
 	"Xenova/paraphrase-multilingual-MiniLM-L12-v2": {
+		revision: "",
 		pooling: "mean",
 		queryPrefix: "",
 		documentPrefix: "",
 		injectThreshold: 0.59,
 	},
 	"Xenova/bge-small-en-v1.5": {
+		revision: "",
 		pooling: "cls",
 		queryPrefix: BGE_QUERY_PREFIX,
 		documentPrefix: "",
 		injectThreshold: 0.77,
 	},
 	"Xenova/multilingual-e5-small": {
+		revision: "",
 		pooling: "mean",
 		queryPrefix: "query: ",
 		documentPrefix: "passage: ",
 		injectThreshold: 0.91,
 	},
-	"Xenova/all-MiniLM-L6-v2": { pooling: "mean", queryPrefix: "", documentPrefix: "", injectThreshold: 0.53 },
+	"Xenova/all-MiniLM-L6-v2": { revision: "", pooling: "mean", queryPrefix: "", documentPrefix: "", injectThreshold: 0.53 },
 }
 
 /**
@@ -113,10 +121,10 @@ export function profileFor(model: string): ModelProfile {
 	const known = MODEL_PROFILES[model]
 	if (known) return known
 	if (/e5/i.test(model))
-		return { pooling: "mean", queryPrefix: "query: ", documentPrefix: "passage: ", injectThreshold: 0.91 }
+		return { revision: "", pooling: "mean", queryPrefix: "query: ", documentPrefix: "passage: ", injectThreshold: 0.91 }
 	if (/bge/i.test(model))
-		return { pooling: "cls", queryPrefix: BGE_QUERY_PREFIX, documentPrefix: "", injectThreshold: 0.77 }
-	return { pooling: "mean", queryPrefix: "", documentPrefix: "", injectThreshold: 0.45 }
+		return { revision: "", pooling: "cls", queryPrefix: BGE_QUERY_PREFIX, documentPrefix: "", injectThreshold: 0.77 }
+	return { revision: "", pooling: "mean", queryPrefix: "", documentPrefix: "", injectThreshold: 0.45 }
 }
 
 /**

@@ -17,7 +17,7 @@
  */
 import * as fs from "node:fs"
 
-type Options = { queryPrefix: string; documentPrefix: string }
+type Options = { model: string; revision: string; queryPrefix: string; documentPrefix: string }
 
 const mode = process.env.FAKE_EMBEDDER_MODE ?? "ready"
 if (process.env.FAKE_EMBEDDER_SPAWN_LOG) fs.appendFileSync(process.env.FAKE_EMBEDDER_SPAWN_LOG, mode === "hang" ? `${process.pid}\n` : "spawn\n")
@@ -25,7 +25,7 @@ const options = JSON.parse(process.argv[2] ?? "{}") as Options
 const send = (message: unknown) => process.stdout.write(`${JSON.stringify(message)}\n`)
 
 if (mode === "fail-load") {
-	send({ ready: false, error: "fake load failure" })
+	send({ ready: false, error: `fake load failure of ${options.model} at ${options.revision}` })
 	process.exit(0)
 }
 

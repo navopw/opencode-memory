@@ -14,6 +14,7 @@ export const TEST_MODEL = "test/fake-embedder"
 export const TEST_SIGNATURE = embeddingSignature({
 	...DEFAULTS,
 	embeddingModel: TEST_MODEL,
+	revision: "",
 	queryPrefix: "",
 } as Config)
 
@@ -24,6 +25,7 @@ export function tmpConfig(overrides: Partial<Config> = {}): Config {
 		...DEFAULTS,
 		dir,
 		embeddingModel: TEST_MODEL,
+		revision: "",
 		queryPrefix: "",
 		// Keep lock contention tests fast.
 		lockRetries: 2,
