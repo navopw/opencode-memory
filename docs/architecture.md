@@ -238,6 +238,7 @@ src/
 ```text
 bench/
   dataset.ts      labelled corpus and queries, English and German
+  field.ts        ordinary messages: follow-ups, pastes, other languages
   run.ts          scores models against it, sweeps the threshold
   smoke.ts        end-to-end check with the real default model
 ```

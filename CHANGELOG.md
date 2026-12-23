@@ -46,8 +46,8 @@ All notable changes to this project are documented here. The format follows
 - Keyword search works in every language. It knew only the letters a to z, so a
   memory in Russian, Chinese or Japanese could not be found without the search
   model, and accents split words.
-- A question before or after a long paste is found. The first and the last line of
-  a long message are now searched for on their own.
+- A question before or after a long paste is found more often. The first and the
+  last line of a long message are now also searched for on their own.
 - Without the search model, long and German messages no longer add memories that
   only share common words with them.
 - A project memory that repeats a global one is refused as a duplicate. The model

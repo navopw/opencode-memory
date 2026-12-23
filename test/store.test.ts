@@ -352,7 +352,7 @@ describe("project isolation", () => {
 
 	const git = (cwd: string, ...args: string[]) => {
 		const { exitCode, stderr } = Bun.spawnSync(
-			["git", "-c", "user.name=test", "-c", "user.email=test@example.com", ...args],
+			["git", "-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args],
 			{ cwd },
 		)
 		if (exitCode) throw new Error(stderr.toString())
