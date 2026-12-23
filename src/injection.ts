@@ -3,7 +3,7 @@ import type { PluginContext } from "./context.ts"
 import { embedInTime, isEmbedderReady } from "./embedding.ts"
 import { backfill, collect, droppedRecords, label } from "./memories.ts"
 import { coreBlock } from "./prompt.ts"
-import { diversify, isRelevant, score, tokenize } from "./scoring.ts"
+import { queryParts, selectMemories, tokenize } from "./scoring.ts"
 
 const MAX_TRACKED_SESSIONS = 500
 
@@ -72,19 +72,18 @@ export function createInjector(ctx: PluginContext, state = newInjectionState()) 
 				if (!candidates.length) return blocks
 
 				// Without a model in time, retrieval runs on keywords.
-				const queryEmbedding = await embedInTime(config, text, true)
-				const queryTokens = tokenize(text, true)
+				const queries = await Promise.all(
+					queryParts(text).map(async (part) => ({
+						vector: await embedInTime(config, part, true),
+						tokens: tokenize(part, true),
+					})),
+				)
 
 				// Self-heal in the background: memories saved while the embedder was
 				// down would otherwise never score high enough to be injected.
 				if (isEmbedderReady(config)) void backfill(config, worktree, "all", log)
 
-				const scored = candidates
-					.map((x) => ({ ...x, s: score(config, x.m, queryEmbedding, queryTokens) }))
-					.filter((x) => isRelevant(config, x.m, x.s, queryEmbedding, queryTokens))
-					.sort((a, b) => b.s - a.s)
-
-				const hits = diversify(config, scored, config.topK)
+				const hits = selectMemories(config, candidates, queries)
 				if (!hits.length) return blocks
 
 				for (const h of hits) seen.set(h.m.id, turn)

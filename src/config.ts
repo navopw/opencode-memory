@@ -185,6 +185,17 @@ export const STOPWORDS = new Set(
 	),
 )
 
+/**
+ * German function words, spelled as tokenize() returns them. They only do not
+ * count where shared words alone decide: next to a vector they hint that memory
+ * and message are in the same language, and the ranking is better with them.
+ */
+export const GERMAN_STOPWORDS = new Set(
+	"aber alle allem allen aller alles als also andere anderen auch auf aus bei beim bin bis bist bitte da dabei dafur damit danach dann daran darauf darf das dass dazu dein deine deinen dem den denn der des dessen die dies diese diesem diesen dieser dieses dir doch dort durch ein eine einem einen einer eines einfach einmal etwas euch euer eure fuer fur ganz gar gegen gerade gibt habe haben hat hatte hatten hier hin hinter ich ihm ihn ihnen ihr ihre ihrem ihren ihrer immer ins ist jede jedem jeden jeder jedes jetzt kann kannst kein keine keinem keinen keiner koennen konnen konnt konnte lass machen mal man mehr mein meine meinen mich mir mit moechte mochte mochten muss muessen mussen nach nein nicht nichts noch nun nur oder ohne sehr sein seine seinem seinen seiner seit sich sie sind sogar soll sollen sollte sondern sonst ueber uber und uns unser unsere unserem unseren unter viel vom von vor wann war waren warum was weil welche welchem welchen welcher welches wenn wer werde werden wie wieder will wir wird wirst wurde wurden zum zur zwar zwischen".split(
+		" ",
+	),
+)
+
 export type ResolvedConfig = { config: Config; warnings: string[] }
 
 /**

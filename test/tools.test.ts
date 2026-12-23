@@ -166,6 +166,14 @@ describe("memory_recall", () => {
 		expect(await call("memory_save", { content: `${content}!` })).toContain(JSON.stringify(content))
 	})
 
+	test("finds a word in a long memory that is about many things", async () => {
+		// The vector of a long text is close to nothing in particular.
+		const { call } = setup()
+		const other = Array.from({ length: 80 }, (_, i) => `topic${i}`).join(" ")
+		await call("memory_save", { content: `${other} grafana port 3300` })
+		expect(await call("memory_recall", { query: "grafana" })).toContain("3300")
+	})
+
 	test("reports a clean miss rather than unrelated results", async () => {
 		const { call } = setup()
 		await call("memory_save", { content: "The deploy pipeline runs on Buildkite" })

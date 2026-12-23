@@ -77,6 +77,16 @@ describe("message hook", () => {
 		expect(injected(parts)).toContain("unrelated tool calls")
 	})
 
+	test("finds the question at the end of a long paste", async () => {
+		const config = freshConfig()
+		useEmbedder(config)
+		writeStore(globalPath(config.dir), [await embedded({ content: "Deploys go through the staging cluster first" })])
+		const paste = Array.from({ length: 80 }, (_, i) => `frame${i} at render${i}`).join("\n")
+
+		const parts = await runMessage(createHooks(ctxFor(config)), `${paste}\ndo deploys go through staging first`)
+		expect(injected(parts)).toContain("staging cluster")
+	})
+
 	test("ignores memories that are not relevant to the message", async () => {
 		const config = freshConfig()
 		useEmbedder(config)

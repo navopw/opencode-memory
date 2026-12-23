@@ -41,6 +41,14 @@ All notable changes to this project are documented here. The format follows
 - `memory_recall` returns memories in full. It cut them off after 400 characters,
   so an update based on that lost the rest. `memory_list` stays an overview, and
   now says when it does not show everything.
+- Keyword search works in every language. It knew only the letters a to z, so a
+  memory in Russian, Chinese or Japanese could not be found without the search
+  model, and accents split words.
+- A question before or after a long paste is found. The first and the last line of
+  a long message are now searched for on their own.
+- Without the search model, long and German messages no longer add memories that
+  only share common words with them.
+- `memory_recall` finds a word inside a long memory that is about many things.
 - The first message of a session, or after a long pause, is matched by meaning if
   the search model is on disk. It waits for the model for about a second, at most
   `hookTimeoutMs`. Until now it was matched on keywords alone. A download is still

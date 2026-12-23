@@ -2,7 +2,7 @@ import { tool } from "@opencode-ai/plugin"
 import type { PluginContext } from "../context.ts"
 import { embed } from "../embedding.ts"
 import { backfill, collect, droppedRecords } from "../memories.ts"
-import { diversify, isRelevant, keywordHits, score, tokenize } from "../scoring.ts"
+import { contentWords, diversify, keywordHits, matchesKeywords, score, tokenize } from "../scoring.ts"
 import { droppedNote, embedderNote, formatMemory, scopeFilterSchema, typeSchema } from "./shared.ts"
 
 export const recallTool = ({ config, log }: PluginContext) =>
@@ -30,8 +30,8 @@ export const recallTool = ({ config, log }: PluginContext) =>
 					// A lower bar than injection: the model asked for this explicitly.
 					.filter((x) =>
 						queryEmbedding
-							? x.s > 0.2 || isRelevant(config, x.m, x.s, queryEmbedding, queryTokens)
-							: keywordHits(x.m, queryTokens) > 0,
+							? x.s > 0.2 || matchesKeywords(config, x.m, queryTokens)
+							: keywordHits(x.m, contentWords(queryTokens)) > 0,
 					)
 					.sort((a, b) => b.s - a.s)
 

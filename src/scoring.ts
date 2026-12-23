@@ -1,16 +1,27 @@
-import { embeddingSignature, STOPWORDS, type Config } from "./config.ts"
+import { embeddingSignature, GERMAN_STOPWORDS, STOPWORDS, type Config } from "./config.ts"
 import type { Memory } from "./types.ts"
 
+// Chinese, Japanese, Korean and Thai do not put spaces between words, or attach
+// particles to them.
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー\p{Script=Hangul}\p{Script=Thai}]+/gu
+const GRAMMAR_ONLY = /^\p{Script=Hiragana}+$/u
+
+/** The words of a text in any script, without accents. */
 export const tokenize = (text: string, filterStopwords = false): string[] => {
-	const tokens = [
-		...new Set(
-			text
-				.toLowerCase()
-				.split(/[^a-z0-9]+/)
-				.filter((t) => t.length > 2),
-		),
-	]
-	return filterStopwords ? tokens.filter((t) => !STOPWORDS.has(t)) : tokens
+	const tokens = new Set<string>()
+	const plain = text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC")
+	const spaced = plain.replace(UNSPACED, (run) => {
+		// Overlapping pairs of characters stand in for words.
+		for (let i = 0; i + 1 < run.length; i++) {
+			const pair = run.slice(i, i + 2)
+			if (!GRAMMAR_ONLY.test(pair)) tokens.add(pair)
+		}
+		return " "
+	})
+	for (const word of spaced.split(/[^\p{L}\p{M}\p{N}]+/u)) {
+		if (word.length > 2 && !(filterStopwords && STOPWORDS.has(word))) tokens.add(word)
+	}
+	return [...tokens]
 }
 
 /**
@@ -30,6 +41,19 @@ export const keywordHits = (m: Memory, queryTokens: string[]): number => {
 	let hits = 0
 	for (const t of queryTokens) if (haystack.has(stem(t))) hits++
 	return hits
+}
+
+/** Words that say something about the topic even without a vector to back them. */
+export const contentWords = (queryTokens: string[]) => queryTokens.filter((t) => !GERMAN_STOPWORDS.has(t))
+
+/**
+ * Enough shared words to call it a match without a vector: half of a short
+ * message, a tenth of a long one, where some words always match by chance.
+ */
+export function matchesKeywords(config: Config, m: Memory, queryTokens: string[]): boolean {
+	const words = contentWords(queryTokens)
+	const half = Math.min(config.keywordMinHits, Math.ceil(words.length / 2))
+	return keywordHits(m, words) >= Math.max(1, half, Math.ceil(words.length / 10))
 }
 
 /** Vectors are normalized, so dot product equals cosine similarity. */
@@ -65,22 +89,51 @@ export function isRelevant(
 	queryTokens: string[],
 ): boolean {
 	if (queryEmbedding && isComparable(m, config)) return scored >= config.injectThreshold
-	const required = Math.max(1, Math.min(config.keywordMinHits, queryTokens.length))
-	return keywordHits(m, queryTokens) >= required
+	return matchesKeywords(config, m, queryTokens)
 }
 
-/** Skip hits that are near-duplicates of an already-selected hit. */
+/** Skip hits that are an already-selected hit, or a near-duplicate of one. */
 export function diversify<T extends { m: Memory }>(config: Config, hits: T[], k: number): T[] {
 	const out: T[] = []
 	for (const h of hits) {
 		if (out.length >= k) break
 		const dup = out.some(
 			(o) =>
-				isComparable(o.m, config) &&
-				isComparable(h.m, config) &&
-				cosine(o.m.embedding, h.m.embedding) >= config.nearDupeThreshold,
+				o.m.id === h.m.id ||
+				(isComparable(o.m, config) &&
+					isComparable(h.m, config) &&
+					cosine(o.m.embedding, h.m.embedding) >= config.nearDupeThreshold),
 		)
 		if (!dup) out.push(h)
 	}
 	return out
+}
+
+/** About as much as these models read at once in training. */
+const PART_LENGTH = 500
+
+/**
+ * What to search for. A long message is usually a paste with the question before
+ * or after it. In the meaning of the whole that question disappears, so the first
+ * and the last line are searched for as well.
+ */
+export function queryParts(text: string): string[] {
+	if (text.length <= PART_LENGTH) return [text]
+	const lines = text.split("\n").map((line) => line.trim())
+	// Not a closing bracket.
+	const written = lines.filter((line) => line.length > 1)
+	return [text, written[0]?.slice(0, PART_LENGTH), written.at(-1)?.slice(-PART_LENGTH)].filter((part) => part !== undefined)
+}
+
+export type Query = { vector: number[] | null; tokens: string[] }
+
+/** The memories worth adding to a message, best first. */
+export function selectMemories<T extends { m: Memory }>(config: Config, candidates: T[], queries: Query[]): T[] {
+	const hits = queries.flatMap(({ vector, tokens }) =>
+		candidates
+			.map((candidate) => ({ candidate, m: candidate.m, s: score(config, candidate.m, vector, tokens) }))
+			.filter(({ m, s }) => isRelevant(config, m, s, vector, tokens)),
+	)
+	hits.sort((a, b) => b.s - a.s)
+	return diversify(config, hits, config.topK).map(({ candidate }) => candidate)
 }
