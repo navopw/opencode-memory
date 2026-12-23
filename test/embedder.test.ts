@@ -8,7 +8,15 @@ import * as fs from "node:fs"
 import * as path from "node:path"
 import { fileURLToPath } from "node:url"
 import { DEFAULTS, resolveConfig, type Config } from "../src/config.ts"
-import { embed, embedIfReady, holdEmbedder, isEmbedderReady, resetEmbedders, setEmbedderLogger } from "../src/embedding.ts"
+import {
+	embed,
+	embedIfReady,
+	holdEmbedder,
+	isEmbedderReady,
+	resetEmbedders,
+	setEmbedderLogger,
+	warmEmbedder,
+} from "../src/embedding.ts"
 
 const fixtures = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures")
 const runtime = path.join(fixtures, "embedder-runtime.sh")
@@ -133,6 +141,18 @@ describe("out-of-process embedder", () => {
 		expect(await embed(config, "second", false)).not.toBeNull()
 		expect(fs.readFileSync(spawns, "utf8").trim().split("\n").filter(Boolean).length).toBe(2)
 		fs.rmSync(spawns, { force: true })
+	})
+
+	test("respawns a worker that timed out before it was asked anything", async () => {
+		// Regression: this counted as a crash, so whoever opened OpenCode and came
+		// back later got keyword search for the next five minutes.
+		const config = configFor("idle")
+		warmEmbedder(config)
+		for (let i = 0; i < 200 && !isEmbedderReady(config); i++) await new Promise((r) => setTimeout(r, 10))
+		expect(isEmbedderReady(config)).toBe(true)
+		for (let i = 0; i < 200 && isEmbedderReady(config); i++) await new Promise((r) => setTimeout(r, 10))
+		expect(isEmbedderReady(config)).toBe(false)
+		expect(await embed(config, "hello", false)).not.toBeNull()
 	})
 
 	test("releasing the last hold ends a worker that is still loading", async () => {

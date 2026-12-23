@@ -110,15 +110,14 @@ function loadEmbedder(config: Config): Promise<EmbedFn | null> {
 
 		// The worker also leaves on its own once it has been idle long enough, so
 		// forget it here and let the next call start a new one.
-		const onExit = (served: boolean) => {
+		const onExit = (crashed: boolean) => {
 			exited = true
 			const current = registry.get(signature)
 			if (!current || current.generation !== generation) return
 			current.fn = null
 			current.child = null
-			// A worker that never answered anything is failing, not idling. Without
-			// a backoff every message would spawn a new one and reload the model.
-			if (!served) current.failedAt = Date.now()
+			// Without a backoff every message would spawn a new one and reload the model.
+			if (crashed) current.failedAt = Date.now()
 		}
 
 		try {
