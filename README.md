@@ -127,9 +127,10 @@ Append a version, such as `@navopw/opencode-memory@0.4.0`, to pin it.
 Quit every running OpenCode process before updating so no older plugin instance
 can write while storage migrations run.
 
-In OpenCode 2, run `opencode plugin update`. A plain package name stays on the
-installed version until you do; `@navopw/opencode-memory@latest` updates by
-itself.
+In OpenCode 2, run `opencode plugin update @navopw/opencode-memory`. Include the
+name: without it, OpenCode 2 skips version 0.4.5 and older, which it cannot load.
+A plain package name in the config stays on the installed version until you
+update; `@navopw/opencode-memory@latest` updates by itself.
 
 In OpenCode 1, clear the cached package to force a re-resolve, then restart:
 
