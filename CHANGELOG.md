@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## Unreleased
 
+### Added
+
+- Support for OpenCode 2 (2.6.7 or newer). The same package and the same entry
+  point work in OpenCode 1 and 2, with the same options and the same memory
+  files. See [Install](README.md#install) for the config of each version and for
+  the differences.
+
 ## 0.4.5 - 2026-12-23
 
 ### Security

@@ -8,7 +8,7 @@ import * as fs from "node:fs"
 import * as path from "node:path"
 import { fileURLToPath } from "node:url"
 import { DEFAULTS, resolveConfig, type Config } from "../src/config.ts"
-import { embed, embedIfReady, isEmbedderReady, resetEmbedders, setEmbedderLogger } from "../src/embedding.ts"
+import { embed, embedIfReady, holdEmbedder, isEmbedderReady, resetEmbedders, setEmbedderLogger } from "../src/embedding.ts"
 
 const fixtures = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures")
 const runtime = path.join(fixtures, "embedder-runtime.sh")
@@ -133,6 +133,35 @@ describe("out-of-process embedder", () => {
 		expect(await embed(config, "second", false)).not.toBeNull()
 		expect(fs.readFileSync(spawns, "utf8").trim().split("\n").filter(Boolean).length).toBe(2)
 		fs.rmSync(spawns, { force: true })
+	})
+
+	test("releasing the last hold ends a worker that is still loading", async () => {
+		const log = path.join(fixtures, "spawns.log")
+		fs.writeFileSync(log, "")
+		process.env.FAKE_EMBEDDER_SPAWN_LOG = log
+		const config = configFor("hang")
+		const release = holdEmbedder(config)
+		const pending = embed(config, "hello", false)
+
+		const until = async (done: () => boolean) => {
+			for (let i = 0; i < 200 && !done(); i++) await new Promise((r) => setTimeout(r, 20))
+			return done()
+		}
+		const pid = () => Number(fs.readFileSync(log, "utf8"))
+		const gone = () => {
+			try {
+				process.kill(pid(), 0)
+				return false
+			} catch {
+				return true
+			}
+		}
+		expect(await until(() => pid() > 0)).toBe(true)
+		release()
+		expect(await pending).toBeNull()
+		expect(await until(gone)).toBe(true)
+		expect(warnings).toEqual([])
+		fs.rmSync(log, { force: true })
 	})
 
 	test("embedIfReady never waits for a cold worker", async () => {

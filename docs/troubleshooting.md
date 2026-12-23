@@ -1,10 +1,13 @@
 # Troubleshooting
 
-- **Memory tools are missing:** confirm the `plugin` entry names
-  `@navopw/opencode-memory`, then quit and restart OpenCode.
-- **A plugin install fails on startup:** OpenCode installs npm plugins with Bun
-  into `~/.cache/opencode/node_modules/`. Delete that directory and restart to
-  force a clean re-resolve. The package is macOS and Linux only.
+- **Memory tools are missing:** confirm the `plugin` (OpenCode 1) or `plugins`
+  (OpenCode 2) entry names `@navopw/opencode-memory`, then quit and restart
+  OpenCode. In OpenCode 2, `opencode plugin list` shows whether it loaded.
+  Releases up to 0.4.5 do not run in OpenCode 2.
+- **A plugin install fails on startup:** OpenCode installs npm plugins into
+  `~/.cache/opencode/packages/` (OpenCode 1) or `~/.cache/opencode/npm/`
+  (OpenCode 2). Delete the `@navopw` folder in it and restart to force a clean
+  re-resolve. The package is macOS and Linux only.
 - **Two sets of memory tools appear:** the plugin is registered twice, usually
   by duplicate entries across `~/.config/opencode/opencode.json` and a project
   `opencode.json`. Remove one.
@@ -17,7 +20,8 @@
   the ONNX NAPI addon. Upgrade. The model now runs in its own process, so no
   native addon is loaded into OpenCode.
 - **A leftover embedder process:** it exits with OpenCode and after
-  `embedderIdleMs` idle. One embedder per running OpenCode is expected, and it
+  `embedderIdleMs` idle. OpenCode 2 keeps a background server after the terminal
+  is closed; `opencode service stop` ends it and the embedder. One embedder per running OpenCode is expected, and it
   holds the model, so it is the large one.
 - **A memory store is busy:** quit other OpenCode processes using the store and
   retry. Stale locks recover automatically. Remove `<store>.lock` or

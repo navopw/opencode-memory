@@ -50,8 +50,15 @@ git push origin v0.4.0
 `bun run build` compiles `src/` to `dist/` with `tsconfig.build.json`, rewriting
 the `.ts` import specifiers to `.js`. Only `dist/` and `src/` are published.
 `bun run scripts/verify-package.ts` loads the build the way OpenCode resolves an
-npm plugin: through `exports["./server"]`, falling back to `main`. OpenCode
-never reads `exports["."]`, so that entry exists for tooling only.
+npm plugin: through `exports["./server"]`, falling back to `main` in OpenCode 1
+and to `exports["."]` in OpenCode 2.
+
+## OpenCode 2 types
+
+`@opencode/plugin` is not a dependency; [architecture](docs/architecture.md)
+explains why. After an OpenCode 2 release that changes the plugin API, install it
+in a folder outside this repository and check there that `setup` from `src/v2.ts`
+is assignable to its `Plugin.Plugin["setup"]`.
 
 ## Dependencies
 

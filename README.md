@@ -31,10 +31,45 @@ global and project-scoped memories separate.
 
 ## Install
 
-Supports macOS and Linux. Requires [Bun](https://bun.sh/) `1.3.0` or newer and
-OpenCode 1, version `1.18.9` or newer. OpenCode 2 is not supported yet, because
-it does not run plugins written for OpenCode 1. The plugin uses an experimental
-system prompt hook, so a later OpenCode release can change or remove it.
+Supports macOS and Linux. Requires [Bun](https://bun.sh/) `1.3.0` or newer. The
+same package works in both major versions of OpenCode:
+
+| OpenCode | Minimum version | Config key |
+| --- | --- | --- |
+| 1 | `1.18.9` | `plugin` |
+| 2 | `2.6.7` | `plugins` (`plugin` works too) |
+
+### OpenCode 2
+
+```sh
+opencode plugin add @navopw/opencode-memory
+```
+
+Or add it to `~/.config/opencode/opencode.json`, or to `opencode.json` in a
+single repository:
+
+```jsonc
+{
+	"$schema": "https://opencode.ai/config.json",
+	"plugins": ["@navopw/opencode-memory"]
+}
+```
+
+To change [configuration](docs/configuration.md), use the object form:
+
+```jsonc
+{
+	"plugins": [{ "package": "@navopw/opencode-memory", "options": { "topK": 8 } }]
+}
+```
+
+An OpenCode 1 config keeps working in OpenCode 2 as it is. Leave it in that form
+if you use both versions, because they share the config file.
+
+### OpenCode 1
+
+In OpenCode 1 the plugin uses an experimental system prompt hook, so a later
+1.x release can change or remove it.
 
 Add the package to the `plugin` array in your OpenCode config, either
 `~/.config/opencode/opencode.json` for every project or `opencode.json` in a
@@ -57,38 +92,50 @@ To change [configuration](docs/configuration.md), use the
 }
 ```
 
-OpenCode installs the package with Bun on startup and caches it under
-`~/.cache/opencode/node_modules/`. Quit and restart OpenCode after editing the
-config. The first startup also downloads the default embedding model from
-Hugging Face and caches it locally, so it can take several minutes and use
-several hundred megabytes of disk space. Memory text is not sent to Hugging
-Face.
+Quit and restart OpenCode after editing the config.
+
+### First start
+
+OpenCode installs the package on startup and caches it under
+`~/.cache/opencode/`. The first startup also downloads the default embedding
+model from Hugging Face and caches it locally, so it can take several minutes
+and use several hundred megabytes of disk space. Memory text is not sent to
+Hugging Face.
 
 Verify the installation by opening OpenCode and asking it to list its memory
 tools. `memory_save`, `memory_recall`, `memory_list`, `memory_update`, and
 `memory_forget` should be available.
 
-Pin a version if you would rather approve updates yourself:
+Append a version, such as `@navopw/opencode-memory@0.4.0`, to pin it.
 
-```jsonc
-{
-	"plugin": ["@navopw/opencode-memory@0.4.0"]
-}
-```
+### Differences between OpenCode 1 and 2
+
+- **Memories are the same.** Both versions use the same files, so you can switch
+  back and forth, or run both at once.
+- **Tool arguments** are checked by OpenCode 2 before a tool runs. A call with an
+  unknown `type`, for example, is refused with an explanation.
+- **Injected memories** are not shown in the transcript in either version. In
+  OpenCode 2 they are kept in the metadata of your message.
+- **The embedder process** belongs to the OpenCode 2 background server, so it
+  stays after you close the terminal. It ends when the server stops, when no open
+  folder uses the plugin any more, or after `embedderIdleMs` without a request.
+- **Plugin warnings** appear in the OpenCode 2 server output with the prefix
+  `[opencode-memory]`.
 
 ### Update
 
 Quit every running OpenCode process before updating so no older plugin instance
 can write while storage migrations run.
 
-An unpinned npm install picks up the newest release on the next OpenCode
-startup. Clear the cache to force a re-resolve:
+In OpenCode 2, run `opencode plugin update`. A plain package name stays on the
+installed version until you do; `@navopw/opencode-memory@latest` updates by
+itself.
+
+In OpenCode 1, clear the cached package to force a re-resolve, then restart:
 
 ```sh
-rm -rf ~/.cache/opencode/node_modules
+rm -rf ~/.cache/opencode/packages/@navopw
 ```
-
-Restart OpenCode after updating.
 
 ### Remove
 
