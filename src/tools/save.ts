@@ -3,7 +3,7 @@ import { embeddingSignature } from "../config.ts"
 import type { PluginContext } from "../context.ts"
 import { embed } from "../embedding.ts"
 import { collect, contentKey, storeFor } from "../memories.ts"
-import { cosine, isComparable } from "../scoring.ts"
+import { cosine, differsInDetail, isComparable } from "../scoring.ts"
 import { newId, roundVector, updateStore } from "../store.ts"
 import type { Memory, Scope } from "../types.ts"
 import { contentSchema, embedderNote, formatMemory, pinnedNote, scopeSchema, tagsSchema, typeSchema } from "./shared.ts"
@@ -48,7 +48,7 @@ export const saveTool = ({ config }: PluginContext) =>
 							const vectorScore = isComparable(x.m, config) ? cosine(embedding, x.m.embedding) : 0
 							return { ...x, s: contentKey(x.m.content) === key ? 1 : vectorScore }
 						})
-						.filter((x) => x.s >= config.duplicateThreshold)
+						.filter((x) => x.s >= config.duplicateThreshold && !differsInDetail(args.content, x.m.content))
 						.sort((a, b) => b.s - a.s)
 					if (best) {
 						// Changing a global memory for the sake of one project changes it for all.

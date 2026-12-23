@@ -29,7 +29,7 @@ export type Config = {
 	keywordMinHits: number
 	/** Hits this similar to an already-selected hit are skipped (diversification). */
 	nearDupeThreshold: number
-	/** memory_save refuses to create a second memory this similar to an existing one. */
+	/** memory_save refuses a second memory this similar to an existing one, unless it differs in a detail. */
 	duplicateThreshold: number
 	/** System prompt core block limits. */
 	maxPinned: number
@@ -71,21 +71,24 @@ const BGE_QUERY_PREFIX = "Represent this sentence for searching relevant passage
 
 export type ModelProfile = Pick<
 	Config,
-	"revision" | "pooling" | "queryPrefix" | "documentPrefix" | "injectThreshold"
+	"revision" | "pooling" | "queryPrefix" | "documentPrefix" | "injectThreshold" | "duplicateThreshold"
 >
+
+/** Fits most models, and is what every model had before the limit was measured. */
+const DUPLICATE_THRESHOLD = 0.92
 
 /**
  * Everything that has to match the model: the pooling and prefixes it was
- * trained with, and the similarity threshold its score distribution implies.
+ * trained with, and the two similarity thresholds its score distribution implies.
  *
- * All four travel together because none of them is portable. Mispooling a model
+ * They travel together because none of them is portable. Mispooling a model
  * still yields plausible-looking vectors that retrieve measurably worse, and a
  * threshold tuned for one model is meaningless for another: bge-small separates
  * relevant from irrelevant pairs at 0.79 against 0.49, while multilingual-e5
  * puts the same split at 0.93 against 0.77.
  *
- * Thresholds are the F1-optimal value measured by `bun run bench`. Only models
- * that have actually been benchmarked are listed here.
+ * The thresholds are measured by `bun run bench`, see docs/benchmark.md. Only
+ * models that have actually been benchmarked are listed here.
  */
 export const MODEL_PROFILES: Record<string, ModelProfile> = {
 	"hotchpotch/bekko-embedding-v1-a25m": {
@@ -94,6 +97,7 @@ export const MODEL_PROFILES: Record<string, ModelProfile> = {
 		queryPrefix: "",
 		documentPrefix: "",
 		injectThreshold: 0.52,
+		duplicateThreshold: 0.87,
 	},
 	"Xenova/paraphrase-multilingual-MiniLM-L12-v2": {
 		revision: "",
@@ -101,6 +105,7 @@ export const MODEL_PROFILES: Record<string, ModelProfile> = {
 		queryPrefix: "",
 		documentPrefix: "",
 		injectThreshold: 0.59,
+		duplicateThreshold: DUPLICATE_THRESHOLD,
 	},
 	"Xenova/bge-small-en-v1.5": {
 		revision: "",
@@ -108,6 +113,7 @@ export const MODEL_PROFILES: Record<string, ModelProfile> = {
 		queryPrefix: BGE_QUERY_PREFIX,
 		documentPrefix: "",
 		injectThreshold: 0.77,
+		duplicateThreshold: DUPLICATE_THRESHOLD,
 	},
 	"Xenova/multilingual-e5-small": {
 		revision: "",
@@ -115,8 +121,16 @@ export const MODEL_PROFILES: Record<string, ModelProfile> = {
 		queryPrefix: "query: ",
 		documentPrefix: "passage: ",
 		injectThreshold: 0.91,
+		duplicateThreshold: 0.95,
 	},
-	"Xenova/all-MiniLM-L6-v2": { revision: "", pooling: "mean", queryPrefix: "", documentPrefix: "", injectThreshold: 0.53 },
+	"Xenova/all-MiniLM-L6-v2": {
+		revision: "",
+		pooling: "mean",
+		queryPrefix: "",
+		documentPrefix: "",
+		injectThreshold: 0.53,
+		duplicateThreshold: DUPLICATE_THRESHOLD,
+	},
 }
 
 /**
@@ -127,11 +141,16 @@ export const MODEL_PROFILES: Record<string, ModelProfile> = {
 export function profileFor(model: string): ModelProfile {
 	const known = MODEL_PROFILES[model]
 	if (known) return known
-	if (/e5/i.test(model))
-		return { revision: "", pooling: "mean", queryPrefix: "query: ", documentPrefix: "passage: ", injectThreshold: 0.91 }
-	if (/bge/i.test(model))
-		return { revision: "", pooling: "cls", queryPrefix: BGE_QUERY_PREFIX, documentPrefix: "", injectThreshold: 0.77 }
-	return { revision: "", pooling: "mean", queryPrefix: "", documentPrefix: "", injectThreshold: 0.45 }
+	if (/e5/i.test(model)) return MODEL_PROFILES["Xenova/multilingual-e5-small"]
+	if (/bge/i.test(model)) return MODEL_PROFILES["Xenova/bge-small-en-v1.5"]
+	return {
+		revision: "",
+		pooling: "mean",
+		queryPrefix: "",
+		documentPrefix: "",
+		injectThreshold: 0.45,
+		duplicateThreshold: DUPLICATE_THRESHOLD,
+	}
 }
 
 /**
@@ -149,7 +168,6 @@ export const DEFAULTS: Config = {
 	topK: 5,
 	keywordMinHits: 2,
 	nearDupeThreshold: 0.95,
-	duplicateThreshold: 0.92,
 	maxPinned: 10,
 	maxIndexLines: 30,
 	indexMaxAgeDays: 90,

@@ -50,6 +50,8 @@ describe("config", () => {
 		expect(e5.queryPrefix).toBe("query: ")
 		expect(e5.documentPrefix).toBe("passage: ")
 		expect(e5.injectThreshold).toBe(0.91)
+		// Its vectors all lie close together: 0.92 also refused memories about different things.
+		expect(e5.duplicateThreshold).toBe(0.95)
 	})
 
 	test("pins the default model to a commit, and no model the user has chosen", () => {

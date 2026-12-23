@@ -112,6 +112,19 @@ describe("memory_save", () => {
 		}
 	})
 
+	test("saves a memory that differs in a number, a name or a \"not\", however similar the vectors are", async () => {
+		const { config, worktree, call } = setup({ duplicateThreshold: 0.5 })
+		for (const content of [
+			"Logs of the web shop are kept for 14 days",
+			"Logs of the web shop are kept for 90 days",
+			"Logs of the admin panel are kept for 90 days",
+			"Logs of the admin panel are not kept for 90 days",
+		])
+			expect(await call("memory_save", { content })).toContain("Saved")
+		expect(await call("memory_save", { content: "For 14 days the web shop logs are kept" })).toContain("Not saved")
+		expect(loadStore(projectPath(config, worktree), config).data.memories).toHaveLength(4)
+	})
+
 	test("force overrides the near-duplicate check", async () => {
 		const { config, worktree, call } = setup()
 
