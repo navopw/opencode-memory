@@ -19,7 +19,7 @@ export const recallTool = ({ config, log }: PluginContext) =>
 		async execute(args, ctx) {
 			try {
 				const scope = args.scope ?? "all"
-				const queryEmbedding = await embed(config, args.query, true)
+				const queryEmbedding = await embed(config, args.query, true, false)
 				// Give embedding-less memories a vector now that we have a model.
 				if (queryEmbedding) await backfill(config, ctx.worktree, scope, log)
 
@@ -41,7 +41,7 @@ export const recallTool = ({ config, log }: PluginContext) =>
 					return `No memories found for "${args.query}"${embedderNote(queryEmbedding !== null)}.${warning}`
 				}
 				const lines = hits.map(({ m, scope: s, s: sc }) => formatMemory(m, s, { score: sc, updated: true, full: true }))
-				return `${hits.length} memor${hits.length === 1 ? "y" : "ies"} found:\n${lines.join("\n")}${warning}`
+				return `${hits.length} memor${hits.length === 1 ? "y" : "ies"} found${embedderNote(queryEmbedding !== null)}:\n${lines.join("\n")}${warning}`
 			} catch (e) {
 				return `Failed to recall memories: ${e}`
 			}

@@ -38,9 +38,10 @@ export type Config = {
 	hookTimeoutMs: number
 	toolTimeoutMs: number
 	/**
-	 * How long a tool call may wait for the model itself to load. Kept separate
-	 * from toolTimeoutMs because the first load downloads weights, which takes
-	 * far longer than any inference and would otherwise look like a failure.
+	 * How long a tool call may wait for the model to be loaded from disk. Kept
+	 * separate from toolTimeoutMs because that can take far longer than any
+	 * inference and would otherwise look like a failure. Nothing waits for a
+	 * download.
 	 */
 	modelLoadTimeoutMs: number
 	/** After a failed embedder load, wait this long before retrying. */

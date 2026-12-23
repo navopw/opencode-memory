@@ -196,9 +196,10 @@ describe("out-of-process embedder", () => {
 		expect(Date.now() - started).toBeLessThan(1000)
 	})
 
-	test("saving does not wait for a download", async () => {
-		// Regression: the memory was written only after the download, up to three
-		// minutes later, and lost if OpenCode was closed before that.
+	test("the tools do not wait for a download", async () => {
+		// Regression: a memory was written only after the download, up to three
+		// minutes later, and lost if OpenCode was closed before that. A search kept
+		// the user waiting for just as long.
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "opencode-memory-download-"))
 		const config = configFor("download", { dir })
 		const tools = createTools({ config, worktree: dir, log: () => {} })
@@ -209,6 +210,8 @@ describe("out-of-process embedder", () => {
 		expect(await tools.memory_update.execute({ id, content: "Prefers spaces" }, { worktree: dir } as never)).toContain(
 			"Updated project memory",
 		)
+		const recalled = await tools.memory_recall.execute({ query: "spaces" }, { worktree: dir } as never)
+		expect(recalled).toContain("1 memory found (embedder unavailable, keyword search only)")
 		expect(Date.now() - started).toBeLessThan(5000)
 		fs.rmSync(dir, { recursive: true, force: true })
 	})
