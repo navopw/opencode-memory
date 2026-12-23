@@ -245,6 +245,22 @@ describe("locking", () => {
 		expect(fs.existsSync(`${file}.lock`)).toBe(false)
 	})
 
+	test("a process that was suspended for long does not undo what another one saved", () => {
+		const config = freshConfig({ lockStaleMs: 1000 })
+		const file = globalPath(config.dir)
+		const late = () =>
+			updateStore(file, config, (data) => {
+				// Suspended here. The lock grows old, and another process takes it and writes.
+				const old = new Date(Date.now() - 3_600_000)
+				fs.utimesSync(`${file}.lock`, old, old)
+				updateStore(file, config, (current) => current.memories.push(memory({ id: "theirs" })))
+				data.memories.push(memory({ id: "mine" }))
+			})
+		expect(late).toThrow("nothing was written")
+		expect(loadStore(file, config).data.memories.map((m) => m.id)).toEqual(["theirs"])
+		expect(fs.readdirSync(config.dir)).toEqual(["memories.json"])
+	})
+
 	test("allows only one process to recover a stale lock", () => {
 		const config = freshConfig({ lockStaleMs: 1000 })
 		const file = globalPath(config.dir)
@@ -283,11 +299,13 @@ describe("locking", () => {
 		const file = globalPath(config.dir)
 		const lock = `${file}.lock`
 
-		updateStore(file, config, () => {
-			fs.unlinkSync(lock)
-			fs.writeFileSync(lock, JSON.stringify({ pid: process.pid, token: "replacement" }))
-		})
+		const replaced = () =>
+			updateStore(file, config, () => {
+				fs.unlinkSync(lock)
+				fs.writeFileSync(lock, JSON.stringify({ pid: process.pid, token: "replacement" }))
+			})
 
+		expect(replaced).toThrow("nothing was written")
 		expect(fs.existsSync(lock)).toBe(true)
 		fs.unlinkSync(lock)
 	})

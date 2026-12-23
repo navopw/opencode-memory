@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto"
 import * as fs from "node:fs"
 import * as path from "node:path"
 import type { Config } from "./config.ts"
-import { tryLock } from "./lock.ts"
+import { type Lock, tryLock } from "./lock.ts"
 import { isMemoryType, type Memory, type StoreData } from "./types.ts"
 
 export const globalPath = (dir: string) => path.join(dir, "memories.json")
@@ -115,10 +115,10 @@ function writeDurably(file: string, text: string) {
 
 function migrateLegacyProjectStore(config: Config, legacy: string, target: string): string {
 	if (statOf(target) || !statOf(legacy)) return target
-	const releases: (() => void)[] = []
+	const locks: Lock[] = []
 	try {
-		releases.push(acquireStoreLock(legacy, config))
-		releases.push(acquireStoreLock(target, config))
+		locks.push(acquireStoreLock(legacy, config))
+		locks.push(acquireStoreLock(target, config))
 		if (!statOf(target) && statOf(legacy)) {
 			fs.chmodSync(legacy, 0o600)
 			fs.renameSync(legacy, target)
@@ -131,7 +131,7 @@ function migrateLegacyProjectStore(config: Config, legacy: string, target: strin
 		if (statOf(target)) return target
 		throw new Error(`Failed to migrate project memory store ${legacy}`, { cause: error })
 	} finally {
-		for (const release of releases) release()
+		for (const lock of locks) lock.release()
 	}
 }
 
@@ -275,7 +275,7 @@ const serialize = (data: StoreData) =>
 	// A string cannot contain a real line break in JSON, so this finds only arrays of numbers.
 	JSON.stringify(data, null, "\t").replace(/\[\n[-\d.,e\s]+\]/g, (vector) => vector.replace(/\s+/g, ""))
 
-function persist(file: string, data: StoreData, config: Config) {
+function persist(file: string, data: StoreData, config: Config, lock: Lock) {
 	const text = serialize(data)
 	// A larger file could not be read again, not even to delete something from it.
 	if (Buffer.byteLength(text) > config.maxStoreBytes) {
@@ -293,6 +293,9 @@ function persist(file: string, data: StoreData, config: Config) {
 	const tmp = tmpName(target)
 	try {
 		writeDurably(tmp, text)
+		// Suspended for so long that another process has written since. This data is
+		// older, and would undo what that process saved.
+		if (!lock.isHeld()) throw new Error(`Memory store was changed by another process, nothing was written: ${file}`)
 		fs.renameSync(tmp, target)
 		fsyncDirectory(folder)
 	} finally {
@@ -331,27 +334,27 @@ const sleepSync = (ms: number) => {
 	Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 }
 
-function acquireStoreLock(file: string, config: Config): () => void {
+function acquireStoreLock(file: string, config: Config): Lock {
 	ensureDirectory(path.dirname(file))
 	for (let attempt = 0; ; attempt++) {
-		const release = tryLock(`${file}.lock`, config.lockStaleMs)
-		if (release) return release
+		const lock = tryLock(`${file}.lock`, config.lockStaleMs)
+		if (lock) return lock
 		if (attempt >= config.lockRetries) throw new Error(`Memory store is busy: ${file}`)
 		sleepSync(config.lockRetryMs * (attempt + 1))
 	}
 }
 
 export function updateStore<T>(file: string, config: Config, update: (data: StoreData) => T): T {
-	const release = acquireStoreLock(file, config)
+	const lock = acquireStoreLock(file, config)
 	try {
 		cache.delete(file)
 		const entry = loadStore(file, config)
 		if (entry.dropped.length) quarantine(file)
 		const data = structuredClone(entry.data)
 		const result = update(data)
-		persist(file, data, config)
+		persist(file, data, config, lock)
 		return result
 	} finally {
-		release()
+		lock.release()
 	}
 }

@@ -55,8 +55,14 @@ function recover(lock: string, staleMs: number): boolean {
 	}
 }
 
-/** Takes the lock file and returns its release function, or null if another process has it. */
-export function tryLock(lock: string, staleMs: number): (() => void) | null {
+export type Lock = {
+	/** False once another process has taken this one for dead, because it was suspended for a long time. */
+	isHeld: () => boolean
+	release: () => void
+}
+
+/** Takes the lock file, or returns null if another process has it. */
+export function tryLock(lock: string, staleMs: number): Lock | null {
 	let descriptor: number
 	try {
 		descriptor = fs.openSync(lock, "wx", 0o600)
@@ -73,7 +79,11 @@ export function tryLock(lock: string, staleMs: number): (() => void) | null {
 	} finally {
 		fs.closeSync(descriptor)
 	}
-	return () => {
-		if (readOwner(lock).token === token) fs.rmSync(lock, { force: true })
+	const isHeld = () => readOwner(lock).token === token
+	return {
+		isHeld,
+		release: () => {
+			if (isHeld()) fs.rmSync(lock, { force: true })
+		},
 	}
 }

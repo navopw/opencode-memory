@@ -16,7 +16,7 @@
  */
 import * as fs from "node:fs"
 import * as path from "node:path"
-import { tryLock } from "./lock.ts"
+import { type Lock, tryLock } from "./lock.ts"
 
 // stdout is the protocol channel, and transformers.js writes progress and
 // warnings to it. Move that chatter to stderr before the library is loaded.
@@ -121,8 +121,8 @@ async function loadModel(): Promise<Extractor> {
 	// for its files.
 	const cacheDir = env.cacheDir as string
 	fs.mkdirSync(cacheDir, { recursive: true })
-	let release: ReturnType<typeof tryLock>
-	while (!(release = tryLock(path.join(cacheDir, "download.lock"), 60_000))) {
+	let lock: Lock | null
+	while (!(lock = tryLock(path.join(cacheDir, "download.lock"), 60_000))) {
 		await new Promise((resolve) => setTimeout(resolve, 500))
 	}
 	downloading = true
@@ -136,7 +136,7 @@ async function loadModel(): Promise<Extractor> {
 		return await load(false)
 	} finally {
 		downloading = false
-		release()
+		lock.release()
 	}
 }
 
