@@ -194,6 +194,11 @@ a failure. One that leaves its first request unanswered is treated as broken and
 held off by `embedderRetryMs`, so a worker that crashes on startup is not
 respawned, and does not reload the model, on every message.
 
+Each OpenCode process has its own worker, and they can start together. A lock in
+the model folder lets one of them download the model while the others wait. That
+download is finished even if OpenCode quits, so that it does not start over with
+every short run.
+
 ## Source layout
 
 ```text

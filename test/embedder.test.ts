@@ -5,6 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import * as fs from "node:fs"
+import * as os from "node:os"
 import * as path from "node:path"
 import { fileURLToPath } from "node:url"
 import { DEFAULTS, resolveConfig, type Config } from "../src/config.ts"
@@ -200,6 +201,90 @@ describe("out-of-process embedder", () => {
 		expect(await embedInTime(config, "hello", true)).toBeNull()
 		expect(await embedInTime(config, "hello again", true)).toBeNull()
 		expect(Date.now() - started).toBeLessThan(5000)
+	})
+})
+
+describe("the real worker", () => {
+	// Runs embedder-worker.ts against a stand-in for the model library.
+	const install = () => {
+		const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "opencode-memory-worker-")))
+		const library = path.join(root, "node_modules", "@huggingface", "transformers")
+		fs.mkdirSync(library, { recursive: true })
+		for (const file of ["embedder-worker.ts", "lock.ts"])
+			fs.copyFileSync(path.join(fixtures, "..", "..", "src", file), path.join(root, file))
+		fs.writeFileSync(path.join(library, "package.json"), `{"type":"module","exports":"./index.js"}`)
+		fs.writeFileSync(
+			path.join(library, "index.js"),
+			`import * as fs from "node:fs"
+			const cacheDir = ${JSON.stringify(path.join(root, "cache"))}
+			export const env = { cacheDir }
+			export async function pipeline(task, model, { local_files_only }) {
+				if (!fs.existsSync(cacheDir + "/model")) {
+					if (local_files_only) throw new Error("not on disk")
+					fs.appendFileSync(${JSON.stringify(path.join(root, "downloads"))}, "x")
+					await new Promise((resolve) => setTimeout(resolve, 700))
+					fs.writeFileSync(cacheDir + "/model", "")
+				}
+				return async (text) => ({ tolist: () => [[text.length]] })
+			}`,
+		)
+		const options = { model: "m", pooling: "mean", queryPrefix: "", documentPrefix: "", idleMs: 60_000, maxChars: 100 }
+		const start = () =>
+			Bun.spawn([process.execPath, path.join(root, "embedder-worker.ts"), JSON.stringify(options)], {
+				stdin: "pipe",
+				stdout: "pipe",
+				stderr: "ignore",
+			})
+		const downloads = () => fs.readFileSync(path.join(root, "downloads"), "utf8").length
+		return { root, start, downloads }
+	}
+
+	const firstLines = async (child: { stdout: ReadableStream<Uint8Array> }, count: number) => {
+		let text = ""
+		for await (const chunk of child.stdout as unknown as AsyncIterable<Uint8Array>) {
+			text += new TextDecoder().decode(chunk)
+			if (text.split("\n").length > count) break
+		}
+		return text.trim().split("\n").map((line) => JSON.parse(line))
+	}
+
+	test("downloads the model once when several start together, and clears up after killed ones", async () => {
+		const { root, start, downloads } = install()
+		const partial = path.join(root, "cache", "onnx", "model.onnx.tmp.123.abc")
+		fs.mkdirSync(path.dirname(partial), { recursive: true })
+		fs.writeFileSync(partial, "half a model")
+
+		const workers = [start(), start(), start()]
+		for (const lines of await Promise.all(workers.map((worker) => firstLines(worker, 2))))
+			expect(lines).toEqual([{ downloading: true }, { ready: true }])
+		expect(downloads()).toBe(1)
+		expect(fs.existsSync(partial)).toBe(false)
+		expect(fs.existsSync(path.join(root, "cache", "download.lock"))).toBe(false)
+
+		// Now it is on disk, so no download is reported.
+		const later = start()
+		expect(await firstLines(later, 1)).toEqual([{ ready: true }])
+		for (const worker of [...workers, later]) worker.stdin.end()
+		await Promise.all([...workers, later].map((worker) => worker.exited))
+		fs.rmSync(root, { recursive: true, force: true })
+	})
+
+	test("finishes a download when OpenCode quits, but does not wait for somebody else's", async () => {
+		const { root, start, downloads } = install()
+		const first = start()
+		await firstLines(first, 1)
+		for (let i = 0; i < 100 && !fs.existsSync(path.join(root, "downloads")); i++) await new Promise((r) => setTimeout(r, 10))
+		const second = start()
+		await firstLines(second, 1)
+		second.stdin.end()
+		first.stdin.end()
+
+		await second.exited
+		expect(fs.existsSync(path.join(root, "cache", "model"))).toBe(false)
+		await first.exited
+		expect(fs.existsSync(path.join(root, "cache", "model"))).toBe(true)
+		expect(downloads()).toBe(1)
+		fs.rmSync(root, { recursive: true, force: true })
 	})
 })
 

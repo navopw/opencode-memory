@@ -47,6 +47,8 @@ All notable changes to this project are documented here. The format follows
   not waited for.
 - An embedder process that timed out before it was asked anything no longer counts
   as a crash, which switched to keyword search for five minutes.
+- Several OpenCode windows starting at once download the search model once, not
+  once each, and what an interrupted download left behind is deleted.
 - Loading the plugin no longer changes `process.emit`, `process.reallyExit` and
   `fs.close` inside OpenCode. The dependency that did so is gone.
 - A store that another process replaced within the same clock tick is read again.

@@ -15,6 +15,8 @@
  *        {"downloading":true} before either, if the model is not on disk yet
  */
 import * as fs from "node:fs"
+import * as path from "node:path"
+import { tryLock } from "./lock.ts"
 
 // stdout is the protocol channel, and transformers.js writes progress and
 // warnings to it. Move that chatter to stderr before the library is loaded.
@@ -87,25 +89,61 @@ const resetIdle = () => {
 }
 
 // The parent's end of the pipe closes when OpenCode exits, whether it exited
-// cleanly or was killed. Either way there is nothing left to serve.
-process.stdin.on("end", hardExit)
-process.stdin.on("close", hardExit)
-process.stdin.on("error", hardExit)
+// cleanly or was killed. Either way there is nothing left to serve. Only a
+// download is finished first, or a few short runs would never complete it.
+let downloading = false
+let orphaned = false
+const onHostGone = () => {
+	orphaned = true
+	if (!downloading) hardExit()
+}
+process.stdin.on("end", onHostGone)
+process.stdin.on("close", onHostGone)
+process.stdin.on("error", onHostGone)
+process.stdin.resume()
 
 type Extractor = (
 	input: string,
 	options: { pooling: "cls" | "mean"; normalize: boolean },
 ) => Promise<{ tolist: () => number[][] }>
 
-let extractor: Extractor
-try {
-	const { pipeline } = await import("@huggingface/transformers")
+async function loadModel(): Promise<Extractor> {
+	const { env, pipeline } = await import("@huggingface/transformers")
 	const load = (local_files_only: boolean) =>
 		pipeline("feature-extraction", config.model, { local_files_only }) as unknown as Promise<Extractor>
-	extractor = await load(true).catch(() => {
-		send({ downloading: true })
-		return load(false)
-	})
+	const loadLocal = () => load(true).catch(() => null)
+
+	const local = await loadLocal()
+	if (local) return local
+
+	send({ downloading: true })
+	// Several OpenCode windows can start at once. One downloads, the others wait
+	// for its files.
+	const cacheDir = env.cacheDir as string
+	fs.mkdirSync(cacheDir, { recursive: true })
+	let release: ReturnType<typeof tryLock>
+	while (!(release = tryLock(path.join(cacheDir, "download.lock"), 60_000))) {
+		await new Promise((resolve) => setTimeout(resolve, 500))
+	}
+	downloading = true
+	try {
+		const finished = await loadLocal()
+		if (finished) return finished
+		// Up to 470 MB each, left behind by downloads that were killed.
+		for (const name of fs.readdirSync(cacheDir, { recursive: true }) as string[]) {
+			if (/\.tmp\.\d+\./.test(name)) fs.rmSync(path.join(cacheDir, name), { force: true })
+		}
+		return await load(false)
+	} finally {
+		downloading = false
+		release()
+	}
+}
+
+let extractor: Extractor
+try {
+	extractor = await loadModel()
+	if (orphaned) hardExit()
 	send({ ready: true })
 } catch (e) {
 	sendFatal({ ready: false, error: String(e) })
