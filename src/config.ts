@@ -56,7 +56,7 @@ export type Config = {
 	embedderIdleMs: number
 	/** Do not re-inject a memory into a session within this many turns. */
 	reinjectAfterTurns: number
-	/** Max memories to backfill embeddings for in a single pass. */
+	/** The backfill writes the store each time it has made this many vectors. 0 turns it off. */
 	backfillBatch: number
 	/** Refuse unexpectedly large stores instead of blocking the OpenCode process. */
 	maxStoreBytes: number
@@ -177,7 +177,7 @@ export const DEFAULTS: Config = {
 	embedderRetryMs: 5 * 60 * 1000,
 	embedderIdleMs: 30 * 60 * 1000,
 	reinjectAfterTurns: 8,
-	backfillBatch: 10,
+	backfillBatch: 100,
 	maxStoreBytes: 10 * 1024 * 1024,
 	lockStaleMs: 30_000,
 	lockRetries: 5,

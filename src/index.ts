@@ -1,8 +1,7 @@
 import type { Plugin, PluginModule } from "@opencode-ai/plugin"
 import type { Logger } from "./context.ts"
-import { warmEmbedder } from "./embedding.ts"
 import { createHooks } from "./hooks.ts"
-import { createContext } from "./start.ts"
+import { createContext, warmUp } from "./start.ts"
 import { createTools } from "./tools/index.ts"
 import { setup } from "./v2.ts"
 
@@ -15,7 +14,7 @@ export const MemoryPlugin: Plugin = async ({ client, worktree }, options) => {
 		}
 	}
 	const ctx = createContext(options, worktree, log)
-	warmEmbedder(ctx.config)
+	void warmUp(ctx)
 
 	return {
 		...createHooks(ctx),

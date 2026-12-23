@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import * as fs from "node:fs"
 import { embeddingSignature, type Config } from "../src/config.ts"
+import { setEmbedder } from "../src/embedding.ts"
 import { coreBlock } from "../src/prompt.ts"
 import { clearStoreCache, globalPath, loadStore, projectIdPath, projectPath } from "../src/store.ts"
 import { createTools } from "../src/tools/index.ts"
-import { cleanup, ctxFor, memory, toolCtx, tmpConfig, useBrokenEmbedder, useEmbedder, writeStore } from "./helpers.ts"
+import { cleanup, ctxFor, fakeEmbed, memory, toolCtx, tmpConfig, useBrokenEmbedder, useEmbedder, writeStore } from "./helpers.ts"
 
 const configs: ReturnType<typeof tmpConfig>[] = []
 
@@ -171,6 +172,23 @@ describe("memory_recall", () => {
 		const stored = loadStore(projectPath(config, worktree), config).data.memories[0]
 		expect(stored.embeddingModel).toBe(embeddingSignature(config))
 		expect(stored.embedding.length).toBeGreaterThan(0)
+	})
+
+	test("does not wait for all vectors after a change of the model", async () => {
+		const { config, call } = setup({ hookTimeoutMs: 100 })
+		setEmbedder(embeddingSignature(config), async (text, isQuery) => {
+			if (!isQuery) await new Promise((resolve) => setTimeout(resolve, 20))
+			return fakeEmbed(text, isQuery)
+		})
+		const file = globalPath(config.dir)
+		const old = Array.from({ length: 50 }, (_, i) =>
+			memory({ id: `m${i}`, content: `The service${i} runs on Buildkite`, embeddingModel: "former/model#mean" }),
+		)
+		writeStore(file, old)
+
+		const started = Date.now()
+		expect(await call("memory_recall", { query: "where does service7 run" })).toContain("The service7 runs")
+		expect(Date.now() - started).toBeLessThan(700)
 	})
 
 	test("still answers when the store cannot be written", async () => {

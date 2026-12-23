@@ -2,9 +2,9 @@ import * as fs from "node:fs"
 import * as path from "node:path"
 import { tool, type ToolContext } from "@opencode-ai/plugin"
 import type { Logger, PluginContext } from "./context.ts"
-import { holdEmbedder, warmEmbedder } from "./embedding.ts"
+import { holdEmbedder } from "./embedding.ts"
 import { createInjector, newInjectionState } from "./injection.ts"
-import { createContext } from "./start.ts"
+import { createContext, warmUp } from "./start.ts"
 import { createTools } from "./tools/index.ts"
 import type { V2Context, V2Location, V2Message, V2Request, V2Tool } from "./v2-types.ts"
 
@@ -85,6 +85,6 @@ export async function setup(host: V2Context): Promise<() => void> {
 	})
 
 	const release = holdEmbedder(ctx.config)
-	warmEmbedder(ctx.config)
+	void warmUp(ctx)
 	return release
 }

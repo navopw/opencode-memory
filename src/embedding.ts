@@ -164,11 +164,9 @@ function loadEmbedder(config: Config): Promise<EmbedFn | null> {
 	return state.promise
 }
 
-export const warmEmbedder = (config: Config) => {
-	void loadEmbedder(config)
-}
+export const warmEmbedder = (config: Config) => loadEmbedder(config)
 
-const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T | null> =>
+export const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T | null> =>
 	new Promise((resolve, reject) => {
 		const timer = setTimeout(() => resolve(null), ms)
 		promise.then(resolve, reject).finally(() => clearTimeout(timer))

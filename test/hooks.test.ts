@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { createHooks } from "../src/hooks.ts"
 import { embeddingSignature } from "../src/config.ts"
+import { setEmbedder } from "../src/embedding.ts"
+import { backfill } from "../src/memories.ts"
 import { clearStoreCache, globalPath, loadStore, roundVector } from "../src/store.ts"
 import type { Memory } from "../src/types.ts"
 import {
@@ -193,6 +195,52 @@ describe("message hook", () => {
 		const stored = loadStore(file, config).data.memories[0]
 		expect(stored.embedding.length).toBeGreaterThan(0)
 		expect(stored.embeddingModel).toBe(embeddingSignature(config))
+	})
+
+	test("gives all memories a new vector after a change of the model, not a few with each message", async () => {
+		const config = freshConfig({ backfillBatch: 20 })
+		let embedded = 0
+		setEmbedder(embeddingSignature(config), async (text, isQuery) => {
+			if (!isQuery) embedded++
+			if (text.includes("unreadable")) throw new Error("not this one")
+			return fakeEmbed(text, isQuery)
+		})
+		const file = globalPath(config.dir)
+		// The one that cannot be embedded is the last of the first part.
+		const old = Array.from({ length: 90 }, (_, i) =>
+			memory({ id: `m${i}`, content: `Rule ${i} for the ${i === 19 ? "unreadable " : ""}staging cluster`, embeddingModel: "former/model#mean" }),
+		)
+		writeStore(file, old)
+
+		// A second message in the meantime does not start the work again.
+		const hooks = createHooks(ctxFor(config))
+		await runMessage(hooks, "how do deploys reach the staging cluster")
+		await runMessage(hooks, "and what about the production cluster", { sessionID: "ses_2" })
+		await backfill(config, config.dir, "all")
+
+		const stored = loadStore(file, config).data.memories
+		expect(stored.filter((m) => m.embeddingModel !== embeddingSignature(config)).map((m) => m.id)).toEqual(["m19"])
+		expect(stored.map(({ id, content }) => [id, content])).toEqual(old.map(({ id, content }) => [id, content]))
+		// The one that fails is tried twice by embed(), and once more by each later pass.
+		expect(embedded).toBeLessThan(90 + 10)
+	})
+
+	test("keeps the vectors made so far when the embedder goes away, and stops asking", async () => {
+		const config = freshConfig({ backfillBatch: 10, embedderRetryMs: 60_000 })
+		let left = 25
+		let asked = 0
+		setEmbedder(embeddingSignature(config), async (text, isQuery) => {
+			asked++
+			if (left-- > 0) return fakeEmbed(text, isQuery)
+			useBrokenEmbedder(config)
+			throw new Error("the embedder process went away")
+		})
+		const file = globalPath(config.dir)
+		writeStore(file, Array.from({ length: 90 }, (_, i) => memory({ id: `m${i}`, content: `Rule ${i}`, embedding: [] })))
+
+		await backfill(config, config.dir, "global")
+		expect(loadStore(file, config).data.memories.filter((m) => m.embedding.length)).toHaveLength(25)
+		expect(asked).toBe(26)
 	})
 
 	test("injects a pinned memory that the system prompt could not show, or only in part", async () => {
