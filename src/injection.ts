@@ -8,7 +8,7 @@ import { queryParts, selectMemories, tokenize } from "./scoring.ts"
 const MAX_TRACKED_SESSIONS = 500
 
 const REMEMBER_NUDGE =
-	'<system-reminder>The user seems to ask you to remember something. If it is a durable preference, fact, decision or todo, save it now with the memory_save tool (scope "global" for user preferences, "project" for project facts). Do not save transient task details.</system-reminder>'
+	'<system-reminder>The user seems to ask you to remember something. If it is a durable preference, fact, decision or todo, save it now with the memory_save tool (scope "global" for user preferences, "project" for project facts). Do not save secrets or transient task details.</system-reminder>'
 
 /** What was injected into which session, so the same memory is not repeated every turn. */
 export type InjectionState = {

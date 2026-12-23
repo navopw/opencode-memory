@@ -11,7 +11,7 @@ import { contentSchema, embedderNote, formatMemory, pinnedNote, scopeSchema, tag
 export const saveTool = ({ config }: PluginContext) =>
 	tool({
 		description:
-			'Save a durable memory for future sessions: a user preference, project fact, architecture decision, or todo. Use scope "global" for user-level preferences across projects, "project" (default) for facts about this codebase. Do not save transient task details or anything derivable from reading the code.',
+			'Save a durable memory for future sessions: a user preference, project fact, architecture decision, or todo. Use scope "global" for user-level preferences across projects, "project" (default) for facts about this codebase. Do not save transient task details or anything derivable from reading the code. Never save passwords, tokens or other secrets, even when asked: every memory is stored as plain text and sent to the model provider.',
 		args: {
 			content: contentSchema.describe("The memory, one clear statement"),
 			type: typeSchema.optional().describe('Memory type, default "fact"'),

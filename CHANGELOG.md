@@ -10,6 +10,8 @@ All notable changes to this project are documented here. The format follows
 
 - A repository with a link to a device as `.opencode/memory-id` no longer makes
   OpenCode read until the memory is full.
+- The agent is told not to save passwords, tokens and other secrets. Several
+  models did when asked to remember a server setup.
 
 ### Changed
 
