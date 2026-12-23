@@ -29,6 +29,27 @@ function setup(overrides: Parameters<typeof tmpConfig>[0] = {}, embedder: "ok" |
 	return { config, worktree, call }
 }
 
+describe("arguments", () => {
+	test("outside the schema are refused, because OpenCode 1 does not check them", async () => {
+		// Regression: these were reported as saved, and dropped as damaged records
+		// the next time the store was read.
+		const { config, worktree, call } = setup()
+		for (const wrong of [{ type: "rule" }, { tags: "a,b" }, { pinned: "true" }, { scope: "user" }]) {
+			const answer = await call("memory_save", { content: "Prefers tabs", ...wrong } as never)
+			expect(answer).toContain("Invalid arguments")
+			expect(answer).toContain(Object.keys(wrong)[0])
+		}
+		expect(loadStore(projectPath(config, worktree), config).data.memories).toHaveLength(0)
+	})
+
+	test("that are null count as not given", async () => {
+		const { call } = setup()
+		const saved = await call("memory_save", { content: "Prefers tabs", type: null, tags: null, scope: null } as never)
+		expect(saved).toContain("Saved project memory")
+		expect(await call("memory_list", { type: null, limit: null } as never)).toContain("Prefers tabs")
+	})
+})
+
 describe("memory_save", () => {
 	test("saves, then finds it again through memory_recall", async () => {
 		const { call } = setup()

@@ -129,8 +129,6 @@ all of them.
 
 - **Memories are the same.** Both versions use the same files, so you can switch
   back and forth, or run both at once.
-- **Tool arguments** are checked by OpenCode 2 before a tool runs. A call with an
-  unknown `type`, for example, is refused with an explanation.
 - **Added memories** are not shown in the transcript in either version. OpenCode 2
   keeps them in the metadata of your message.
 - **The embedder process** that runs the search model belongs to the OpenCode 2
