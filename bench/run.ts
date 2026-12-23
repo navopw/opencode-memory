@@ -1,9 +1,11 @@
 import { DEFAULTS, embeddingSignature, profileFor, type Config } from "../src/config.ts"
 import { embed, resetEmbedders } from "../src/embedding.ts"
-import { queryParts, score, selectMemories, tokenize } from "../src/scoring.ts"
+import { cosine, differsInDetail, queryParts, score, selectMemories, tokenize } from "../src/scoring.ts"
 import type { Memory } from "../src/types.ts"
 import { CORPUS, QUERIES, type BenchMemory, type QueryKind } from "./dataset.ts"
+import { ONE_DETAIL, OTHER_WORDS, SAME } from "./duplicates.ts"
 import { FIELD_CORPUS, FIELD_QUERIES, type FieldKind } from "./field.ts"
+import { FRESH_CORPUS, FRESH_QUERIES, type FreshKind } from "./fresh.ts"
 
 const K = 5
 
@@ -18,6 +20,7 @@ const CANDIDATES: Candidate[] = [
 		label: "multilingual-e5-small [WRONG cls pooling]",
 		overrides: { pooling: "cls" },
 	},
+	{ model: "hotchpotch/bekko-embedding-v1-a25m", label: "bekko-embedding-v1-a25m" },
 	{ model: "Xenova/paraphrase-multilingual-MiniLM-L12-v2", label: "paraphrase-multilingual-MiniLM-L12" },
 	{ model: "Xenova/all-MiniLM-L6-v2", label: "all-MiniLM-L6-v2 (english only)" },
 ]
@@ -39,7 +42,10 @@ type Row = {
 	noiseAtBest: number
 	sim: { relevant: number; irrelevant: number }
 	embedMs: number
-	field: FieldRow
+	field: MessageRow<FieldKind>
+	fresh: MessageRow<FreshKind>
+	/** Pairs that memory_save would refuse, for each list in duplicates.ts. */
+	refused: number[]
 }
 
 const toMemory = (config: Config, m: BenchMemory, vector: number[] | null): Memory => ({
@@ -54,19 +60,24 @@ const toMemory = (config: Config, m: BenchMemory, vector: number[] | null): Memo
 	embeddingModel: vector ? embeddingSignature(config) : null,
 })
 
-type FieldRow = Record<FieldKind, { found: number; relevant: number; noisy: number; negatives: number }>
+type MessageRow<Kind extends string> = Record<
+	Kind,
+	{ found: number; relevant: number; noisy: number; negatives: number }
+>
 
 /** Exactly what the message hook would add, at the default threshold. */
-async function evaluateField(config: Config, memories: Memory[], useVectors: boolean): Promise<FieldRow> {
-	const embedIf = (text: string, isQuery: boolean) => (useVectors ? embed(config, text, isQuery) : null)
-	const all = [...memories]
-	for (const m of FIELD_CORPUS) all.push(toMemory(config, m, await embedIf(m.content, false)))
-
-	const row = {} as FieldRow
-	for (const { q, kind, relevant } of FIELD_QUERIES) {
+async function evaluateMessages<Kind extends string>(
+	config: Config,
+	memories: Memory[],
+	messages: { q: string; kind: Kind; relevant: string[] }[],
+	useVectors: boolean,
+): Promise<MessageRow<Kind>> {
+	const row = {} as MessageRow<Kind>
+	for (const { q, kind, relevant } of messages) {
 		const queries = []
-		for (const part of queryParts(q)) queries.push({ vector: await embedIf(part, true), tokens: tokenize(part, true) })
-		const added = selectMemories(config, all.map((m) => ({ m })), queries).map(({ m }) => m.id)
+		for (const part of queryParts(q))
+			queries.push({ vector: useVectors ? await embed(config, part, true) : null, tokens: tokenize(part, true) })
+		const added = selectMemories(config, memories.map((m) => ({ m })), queries).map(({ m }) => m.id)
 		const cell = (row[kind] ??= { found: 0, relevant: 0, noisy: 0, negatives: 0 })
 		cell.relevant += relevant.length
 		cell.found += relevant.filter((id) => added.includes(id)).length
@@ -78,19 +89,31 @@ async function evaluateField(config: Config, memories: Memory[], useVectors: boo
 	return row
 }
 
+/** How many of these pairs memory_save would take for the same memory. */
+async function countRefused(config: Config, pairs: [string, string][]): Promise<number> {
+	let refused = 0
+	for (const [a, b] of pairs) {
+		const [first, second] = [await embed(config, a, false), await embed(config, b, false)]
+		if (cosine(first ?? [], second ?? []) >= config.duplicateThreshold && !differsInDetail(a, b)) refused++
+	}
+	return refused
+}
+
 async function evaluate(c: Candidate): Promise<Row | null> {
 	const config = configFor(c)
 	const useVectors = c.model !== ""
 
 	const started = Date.now()
 	const memories: Memory[] = []
-	for (const m of CORPUS) {
-		const vector = useVectors ? await embed(config, m.content, false) : null
-		if (useVectors && !vector) {
-			console.error(`  ! ${c.label}: failed to embed, skipping`)
-			return null
-		}
-		memories.push(toMemory(config, m, vector))
+	const embedAll = async (corpus: BenchMemory[]) => {
+		const all: Memory[] = []
+		for (const m of corpus) all.push(toMemory(config, m, useVectors ? await embed(config, m.content, false) : null))
+		return all
+	}
+	memories.push(...(await embedAll(CORPUS)))
+	if (useVectors && memories.some((m) => !m.embedding.length)) {
+		console.error(`  ! ${c.label}: failed to embed, skipping`)
+		return null
 	}
 
 	const scoredQueries: { relevant: string[]; kind: QueryKind; ranked: { id: string; s: number }[] }[] = []
@@ -163,6 +186,11 @@ async function evaluate(c: Candidate): Promise<Row | null> {
 		if (f1 > best.f1) best = { threshold: t, f1, noise: noisyNegatives / negatives }
 	}
 
+	const withField = [...memories, ...(await embedAll(FIELD_CORPUS))]
+	const withFresh = [...withField, ...(await embedAll(FRESH_CORPUS))]
+	const refused: number[] = []
+	for (const pairs of [SAME, ONE_DETAIL, OTHER_WORDS]) refused.push(useVectors ? await countRefused(config, pairs) : 0)
+
 	return {
 		label: c.label,
 		recall,
@@ -175,7 +203,9 @@ async function evaluate(c: Candidate): Promise<Row | null> {
 		noiseAtBest: best.noise,
 		sim: { relevant: relSum / relN, irrelevant: irrSum / irrN },
 		embedMs,
-		field: await evaluateField(config, memories, useVectors),
+		field: await evaluateMessages(config, withField, FIELD_QUERIES, useVectors),
+		fresh: await evaluateMessages(config, withFresh, FRESH_QUERIES, useVectors),
+		refused,
 	}
 }
 
@@ -192,8 +222,8 @@ for (const c of CANDIDATES) {
 }
 
 const head = ["model", "recall@5", "MRR@5", "para", "lex", "xling", "best t", "F1", "noise", "embed"]
-const widths = [38, 8, 6, 5, 5, 5, 6, 5, 5, 7]
-const line = (cells: string[]) => cells.map((c, i) => c.padEnd(widths[i])).join(" ")
+const widths = [41, 8, 6, 6, 5, 6, 6, 5, 5, 7]
+const line = (cells: string[]) => cells.map((c, i) => c.padEnd(widths[i] ?? 6)).join(" ")
 
 console.log(line(head))
 console.log(widths.map((w) => "-".repeat(w)).join(" "))
@@ -220,19 +250,28 @@ for (const r of rows) {
 		`  ${r.label.padEnd(38)} relevant ${r.sim.relevant.toFixed(3)}  irrelevant ${r.sim.irrelevant.toFixed(3)}  gap ${(r.sim.relevant - r.sim.irrelevant).toFixed(3)}`,
 	)
 }
-const kinds: FieldKind[] = ["everyday", "german", "long", "language"]
-console.log("\nordinary messages at the default threshold (memories found, messages that get a wrong one):")
-console.log(line(["model", ...kinds.flatMap((kind) => [kind.slice(0, 8), ""])]))
-for (const r of rows) {
-	const cells = kinds.flatMap((kind) => {
-		const { found, relevant, noisy, negatives } = r.field[kind]
-		return [relevant ? `${found}/${relevant}` : "-", `${noisy}/${negatives}`]
-	})
-	console.log(line([r.label, ...cells]))
+const cell = ({ found, relevant, noisy, negatives }: MessageRow<string>[string]) => [
+	relevant ? `${found}/${relevant}` : "-",
+	negatives ? `${noisy}/${negatives}` : "-",
+]
+const printMessages = (title: string, kinds: string[], pick: (r: Row) => MessageRow<string>) => {
+	console.log(`\n${title} (memories found, messages that get a wrong one):`)
+	console.log(line(["model", ...kinds.flatMap((kind) => [kind.slice(0, 8), ""])]).trimEnd())
+	for (const r of rows) console.log(line([r.label, ...kinds.flatMap((kind) => cell(pick(r)[kind]))]).trimEnd())
+}
+printMessages("ordinary messages at the default threshold", ["everyday", "german", "long", "language"], (r) => r.field)
+const freshKinds: FreshKind[] = ["same", "cross", "dev", "near", "chat", "long"]
+printMessages("twelve languages, tasks and near misses at the default threshold", freshKinds, (r) => r.fresh)
+
+console.log("\nmemory_save refuses (the same in other words, one detail changed, another fact in other words):")
+for (const r of rows.slice(1)) {
+	const parts = [SAME, ONE_DETAIL, OTHER_WORDS].map((pairs, i) => `${r.refused[i]}/${pairs.length}`)
+	console.log(line([r.label, ...parts]).trimEnd())
 }
 
 const negativeCount = QUERIES.filter((q) => q.kind === "negative").length
 console.log(
 	`\nnoise = share of the ${negativeCount} nonsense queries that would still inject something at the best threshold.`,
 )
-console.log("'best t' is the injectThreshold that maximises F1 for that model; the default must match it.")
+console.log("'best t' is the injectThreshold that maximises F1 in the first table; see docs/benchmark.md for the default model.")
+resetEmbedders()
