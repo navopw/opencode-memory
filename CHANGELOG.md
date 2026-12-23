@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## Unreleased
 
+## 0.4.5 - 2026-12-23
+
+### Security
+
+- Updated dependencies, including fixes for known vulnerabilities in `sharp`,
+  `adm-zip` and `protobufjs`. `npm audit` still reports 6 vulnerable packages
+  that come from OpenCode's own V1 packages.
+
+### Changed
+
+- The README now says that the plugin works with OpenCode 1 only. OpenCode 2
+  does not run plugins written for OpenCode 1.
+
 ## 0.4.4 - 2026-07-29
 
 ### Fixed
