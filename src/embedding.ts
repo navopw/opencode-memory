@@ -12,7 +12,7 @@ type EmbedderState = {
 	failedAt: number
 	/** Absent when a test installed an embedder directly. */
 	child: Embedder | null
-	/** Stops a worker that is still loading its model. */
+	/** Lets go of a worker that is still loading its model. */
 	loading: AbortController | null
 	/** Identifies the attempt that owns this entry; see loadEmbedder. */
 	generation: number

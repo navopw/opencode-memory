@@ -59,7 +59,7 @@ const runtime = (): { command: string; env: NodeJS.ProcessEnv } => {
  * Starts the worker and resolves once its model is resident. Resolves null if
  * the process cannot start or the model fails to load; the caller then falls
  * back to keyword retrieval. Aborting the signal ends a worker that is still
- * loading.
+ * loading, but not before it has finished a download.
  */
 export function startEmbedder(
 	config: Config,
@@ -141,7 +141,15 @@ export function startEmbedder(
 			if (!value) kill()
 			resolve(value)
 		}
-		signal?.addEventListener("abort", () => settle(null), { once: true })
+		// Not killed: OpenCode 2 unloads the plugin after every short run, and a download
+		// would start over each time. The worker finishes it, or leaves at once if there
+		// is none, when its input ends.
+		const abandon = () => {
+			alive = false
+			child.stdin?.end()
+			settle(null)
+		}
+		signal?.addEventListener("abort", abandon, { once: true })
 
 		// Rejects rather than resolving null, matching what an in-process model
 		// failure looked like; every caller already treats both the same way.

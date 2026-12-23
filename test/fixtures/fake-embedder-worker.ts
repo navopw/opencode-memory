@@ -9,8 +9,8 @@
  *   crash       leave on the first request, without answering it
  *   serve-once  answer one request, then leave
  *   idle        leave after the handshake if nothing is asked for 100 ms
- *   download    report a download, then keep loading forever
- *   hang        keep loading forever; logs its pid instead of "spawn"
+ *   download    report a download, then keep loading; ends it 100 ms after its input
+ *   hang        keep loading until its input ends; logs its pid instead of "spawn"
  *
  * FAKE_EMBEDDER_SPAWN_LOG, when set, gets a line per start, so a test can count
  * how often the host decided to spawn.
@@ -32,7 +32,13 @@ if (mode === "fail-load") {
 if (mode === "download") send({ downloading: true })
 if (mode === "hang" || mode === "download") {
 	setInterval(() => {}, 1000)
-	await new Promise(() => {})
+	process.stdin.resume()
+	await new Promise((resolve) => process.stdin.on("end", resolve))
+	if (mode === "download") {
+		await new Promise((resolve) => setTimeout(resolve, 100))
+		if (process.env.FAKE_EMBEDDER_SPAWN_LOG) fs.appendFileSync(process.env.FAKE_EMBEDDER_SPAWN_LOG, "downloaded\n")
+	}
+	process.exit(0)
 }
 
 send({ ready: true })

@@ -186,6 +186,22 @@ describe("out-of-process embedder", () => {
 		fs.rmSync(log, { force: true })
 	})
 
+	test("releasing the last hold lets a download finish", async () => {
+		// Regression: OpenCode 2 unloads the plugin after a short run. The worker was
+		// killed, and the lock it left behind kept every other window waiting.
+		const log = path.join(fixtures, "spawns.log")
+		fs.writeFileSync(log, "")
+		process.env.FAKE_EMBEDDER_SPAWN_LOG = log
+		const config = configFor("download")
+		const release = holdEmbedder(config)
+		expect(await embed(config, "hello", false, false)).toBeNull()
+		release()
+		for (let i = 0; i < 100 && !fs.readFileSync(log, "utf8").includes("downloaded"); i++) await new Promise((r) => setTimeout(r, 20))
+		expect(fs.readFileSync(log, "utf8")).toBe("spawn\ndownloaded\n")
+		expect(warnings).toEqual([])
+		fs.rmSync(log, { force: true })
+	})
+
 	test("embedInTime waits for a model that only has to be loaded", async () => {
 		expect(await embedInTime(configFor("ready"), "hello", true)).not.toBeNull()
 	})
