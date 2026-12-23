@@ -16,7 +16,7 @@ values are clamped, both with a
 | `injectThreshold` | from the model profile | Minimum similarity for automatic injection. The main relevance dial, and **model-specific**, see [below](#choosing-a-model). |
 | `keywordMinHits` | `2` | Keyword matches required when a memory has no comparable vector. Very short messages need fewer, long ones more. |
 | `nearDupeThreshold` | `0.95` | Retrieval hits this similar to a selected hit are skipped. |
-| `duplicateThreshold` | `0.92` | `memory_save` refuses content this similar to an existing memory. |
+| `duplicateThreshold` | `0.92` | `memory_save` refuses content this similar to an existing memory in the same scope, or to a global one. |
 | `maxPinned` | `10` | Pinned entries in the system prompt. |
 | `maxIndexLines` | `30` | Recent entries in the system prompt. |
 | `indexMaxAgeDays` | `90` | Age cutoff for the recent index. |

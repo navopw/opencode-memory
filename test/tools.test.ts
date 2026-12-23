@@ -97,6 +97,17 @@ describe("memory_save", () => {
 		expect(loadStore(projectPath(config, worktree), config).data.memories).toHaveLength(1)
 	})
 
+	test("refuses for a project what is already known everywhere, but not the other way round", async () => {
+		for (const embedder of ["ok", "broken"] as const) {
+			const { call } = setup({}, embedder)
+			await call("memory_save", { content: "Prefers dark mode", scope: "global" })
+			expect(await call("memory_save", { content: "Prefers dark mode" })).toContain("similar global memory")
+
+			await call("memory_save", { content: "Uses tabs" })
+			expect(await call("memory_save", { content: "Uses tabs", scope: "global" })).toContain("Saved global memory")
+		}
+	})
+
 	test("force overrides the near-duplicate check", async () => {
 		const { config, worktree, call } = setup()
 

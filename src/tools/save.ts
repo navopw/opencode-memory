@@ -2,9 +2,9 @@ import { tool } from "@opencode-ai/plugin"
 import { embeddingSignature } from "../config.ts"
 import type { PluginContext } from "../context.ts"
 import { embed } from "../embedding.ts"
-import { contentKey, storeFor } from "../memories.ts"
+import { collect, contentKey, storeFor } from "../memories.ts"
 import { cosine, isComparable } from "../scoring.ts"
-import { loadStore, newId, roundVector, updateStore } from "../store.ts"
+import { newId, roundVector, updateStore } from "../store.ts"
 import type { Memory, Scope } from "../types.ts"
 import { contentSchema, embedderNote, formatMemory, pinnedNote, scopeSchema, tagsSchema, typeSchema } from "./shared.ts"
 
@@ -30,36 +30,35 @@ export const saveTool = ({ config }: PluginContext) =>
 			try {
 				if (!args.content.trim()) return "Content is empty, nothing saved."
 				const scope: Scope = args.scope === "global" ? "global" : "project"
-				const file = storeFor(config, ctx.worktree, scope)
 				const vector = await embed(config, args.content, false)
 				const embedding = vector ? roundVector(vector) : []
 
 				// Block accidental near-duplicates before writing: this is the main
 				// way the store degrades, since exact-text matching cannot catch
-				// "prefers pnpm" against "uses pnpm for packages".
-				if (embedding.length && !args.force) {
-					const existing = loadStore(file, config).data.memories
-					let best: { m: Memory; s: number } | null = null
-					for (const m of existing) {
-						if (contentKey(m.content) === contentKey(args.content)) {
-							best = null
-							break
-						}
-						if (!isComparable(m, config)) continue
-						const s = cosine(embedding, m.embedding)
-						if (s >= config.duplicateThreshold && (!best || s > best.s)) best = { m, s }
-					}
+				// "prefers pnpm" against "uses pnpm for packages". A project sees the
+				// global memories too, so they count as well.
+				const key = contentKey(args.content)
+				const known = collect(config, ctx.worktree, scope === "project" ? "all" : "global")
+				const isUpdate = known.some((x) => x.scope === scope && contentKey(x.m.content) === key)
+				if (!args.force && !isUpdate) {
+					const [best] = known
+						.map((x) => {
+							const vectorScore = isComparable(x.m, config) ? cosine(embedding, x.m.embedding) : 0
+							return { ...x, s: contentKey(x.m.content) === key ? 1 : vectorScore }
+						})
+						.filter((x) => x.s >= config.duplicateThreshold)
+						.sort((a, b) => b.s - a.s)
 					if (best) {
 						return (
-							`Not saved: a very similar ${scope} memory already exists (similarity ${best.s.toFixed(2)}).\n` +
-							`${formatMemory(best.m, scope, { full: true })}\n\n` +
+							`Not saved: a very similar ${best.scope} memory already exists (similarity ${best.s.toFixed(2)}).\n` +
+							`${formatMemory(best.m, best.scope, { full: true })}\n\n` +
 							"Use memory_update with that id to revise it, or call memory_save again with force=true if this is genuinely distinct."
 						)
 					}
 				}
 
-				const result = updateStore(file, config, (data) => {
-					const existing = data.memories.find((m) => contentKey(m.content) === contentKey(args.content))
+				const result = updateStore(storeFor(config, ctx.worktree, scope), config, (data) => {
+					const existing = data.memories.find((m) => contentKey(m.content) === key)
 					if (existing) {
 						existing.type = args.type ?? existing.type
 						existing.tags = [...new Set([...existing.tags, ...(args.tags ?? [])])]

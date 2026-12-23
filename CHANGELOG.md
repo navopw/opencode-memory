@@ -50,6 +50,8 @@ All notable changes to this project are documented here. The format follows
   a long message are now searched for on their own.
 - Without the search model, long and German messages no longer add memories that
   only share common words with them.
+- A project memory that repeats a global one is refused as a duplicate. The model
+  saw both of them in every session.
 - `memory_recall` finds a word inside a long memory that is about many things.
 - A pinned memory that is too long for the system prompt, or beyond `maxPinned`,
   is added to a matching message like any other. It was left out everywhere. When
