@@ -77,6 +77,19 @@ describe("persistence", () => {
 		expect(fs.readdirSync(config.dir).filter((f) => f.includes(".tmp-"))).toEqual([])
 	})
 
+	test("removes the temporary file of a write that was killed", () => {
+		const config = freshConfig()
+		const file = globalPath(config.dir)
+		const other = path.join(config.dir, "notes.json.tmp-1-abc")
+		writeStore(file, [memory()])
+		fs.writeFileSync(`${file}.tmp-1-abc`, "forgotten memories")
+		fs.writeFileSync(other, "not ours")
+		updateStore(file, config, () => {})
+
+		expect(fs.existsSync(`${file}.tmp-1-abc`)).toBe(false)
+		expect(fs.existsSync(other)).toBe(true)
+	})
+
 	test("re-reads a store that changed on disk underneath the cache", () => {
 		const config = freshConfig()
 		const file = globalPath(config.dir)

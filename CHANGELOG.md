@@ -36,6 +36,8 @@ All notable changes to this project are documented here. The format follows
 - A store that is a symbolic link stays one when it is written.
 - A lock left behind by a crash is recovered even if its process ID is in use
   again. Until now the store could stay "busy" until the file was deleted.
+- The temporary file of a write that was killed is removed by the next write. It
+  could still contain memories that were forgotten later.
 - Loading the plugin no longer changes `process.emit`, `process.reallyExit` and
   `fs.close` inside OpenCode. The dependency that did so is gone.
 - A store that another process replaced within the same clock tick is read again.

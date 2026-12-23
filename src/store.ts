@@ -284,11 +284,17 @@ function persist(file: string, data: StoreData, config: Config) {
 	ensureDirectory(path.dirname(file))
 	// Write behind a symbolic link, as dotfile managers create it, not over it.
 	const target = statOf(file) ? fs.realpathSync(file) : file
+	const folder = path.dirname(target)
+	// Under the lock, any other temporary file is what a killed process left. It
+	// can still contain memories that were forgotten since.
+	for (const name of fs.readdirSync(folder)) {
+		if (name.startsWith(`${path.basename(target)}.tmp-`)) remove(path.join(folder, name))
+	}
 	const tmp = tmpName(target)
 	try {
 		writeDurably(tmp, text)
 		fs.renameSync(tmp, target)
-		fsyncDirectory(path.dirname(target))
+		fsyncDirectory(folder)
 	} finally {
 		remove(tmp)
 	}
