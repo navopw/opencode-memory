@@ -32,3 +32,5 @@ Three things this measures that are easy to get wrong:
 
 `bun run smoke` is a faster end-to-end check against the real default model,
 useful after changing the model or its profile.
+
+The table was last reproduced with 0.5.0 on 2026-12-23.

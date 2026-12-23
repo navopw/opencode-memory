@@ -1,31 +1,63 @@
 # Troubleshooting
 
-- **Memory tools are missing:** confirm the `plugin` (OpenCode 1) or `plugins`
-  (OpenCode 2) entry names `@navopw/opencode-memory`, then quit and restart
-  OpenCode. In OpenCode 2, `opencode plugin list` shows whether it loaded.
-  Releases up to 0.4.5 do not run in OpenCode 2.
-- **A plugin install fails on startup:** OpenCode installs npm plugins into
-  `~/.cache/opencode/packages/` (OpenCode 1) or `~/.cache/opencode/npm/`
-  (OpenCode 2). Delete the `@navopw` folder in it and restart to force a clean
-  re-resolve. The package is macOS and Linux only.
-- **Two sets of memory tools appear:** the plugin is registered twice, usually
-  by duplicate entries across `~/.config/opencode/opencode.json` and a project
-  `opencode.json`. Remove one.
-- **A tool reports keyword-only search:** the model is still downloading, or the
-  embedder process failed to start. Check the OpenCode log and retry after the
-  configured `embedderRetryMs` interval. If the log says the embedder could not
-  be started, set `OPENCODE_MEMORY_RUNTIME` to a `bun` binary.
-- **OpenCode crashes on Ctrl+C with `NAPI FATAL ERROR`:** older versions loaded
-  the embedding model inside OpenCode, which made Bun panic while tearing down
-  the ONNX NAPI addon. Upgrade. The model now runs in its own process, so no
-  native addon is loaded into OpenCode.
-- **A leftover embedder process:** it exits with OpenCode and after
-  `embedderIdleMs` idle. OpenCode 2 keeps a background server after the terminal
-  is closed; `opencode service stop` ends it and the embedder. One embedder per running OpenCode is expected, and it
-  holds the model, so it is the large one.
-- **A memory store is busy:** quit other OpenCode processes using the store and
-  retry. Stale locks recover automatically. Remove `<store>.lock` or
-  `<store>.lock.recovery` only when no OpenCode process is running.
-- **A store is damaged:** whole-file errors are never overwritten. Restore the
-  JSON file manually; partial-record recovery keeps the original as
-  `<store>.corrupt` before the next write.
+## See the plugin's warnings
+
+OpenCode 1 writes them to its log in `~/.local/share/opencode/log/`. OpenCode 2
+does not log them. Start it once with its own server to see them, with the prefix
+`[opencode-memory]`:
+
+```sh
+opencode run --standalone --print-logs "hi"
+```
+
+## Memory tools are missing
+
+Check that your config names `@navopw/opencode-memory`, under `plugin` in OpenCode
+1 or `plugins` in OpenCode 2, then quit and restart OpenCode. In OpenCode 2, run
+`opencode plugin list` in your project; just after a start it can say "No plugins
+found", so try again after a few seconds. Releases up to 0.4.5 do not run in
+OpenCode 2.
+
+## The plugin cannot be installed
+
+Delete the `@navopw` folder in OpenCode's cache and restart, to install it from
+scratch. It is in `~/.cache/opencode/packages/` (OpenCode 1) or
+`~/.cache/opencode/npm/` (OpenCode 2). Windows is
+[not supported](install.md#requirements).
+
+## Two sets of memory tools appear
+
+The plugin is registered twice, usually in both `~/.config/opencode/` and the
+`opencode.json` of a project. Remove one entry.
+
+## A tool reports keyword search only
+
+The model is still downloading, or the embedder process could not start. After a
+failure the plugin tries again when `embedderRetryMs` has passed, 5 minutes by
+default. If the [warnings](#see-the-plugins-warnings) say the embedder could not be
+started, install [Bun](https://bun.sh/) and set `OPENCODE_MEMORY_RUNTIME` to the
+path of its `bun` binary. On Intel Macs, keyword search is all there is.
+
+## OpenCode crashes on Ctrl+C with `NAPI FATAL ERROR`
+
+Update the plugin. Versions before 0.4.4 loaded the search model inside OpenCode,
+which crashed it on exit.
+
+## An embedder process keeps running
+
+One per running OpenCode is expected. It holds the search model and uses more than
+1 GB of memory. It ends with OpenCode, and after `embedderIdleMs` without a
+request. OpenCode 2 keeps a background server after the terminal is closed;
+`opencode service stop` ends the server and the embedder.
+
+## A memory store is busy
+
+Another OpenCode process is writing. Quit the others and try again. Stale locks
+recover by themselves. Remove `<store>.lock` or `<store>.lock.recovery` only when
+no OpenCode is running.
+
+## A store is damaged
+
+If single records are damaged, they are skipped, and the original file is kept as
+`<store>.corrupt` before the next write. If the whole file cannot be read, it is
+never overwritten: repair or restore the JSON file yourself.

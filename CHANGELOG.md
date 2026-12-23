@@ -6,13 +6,25 @@ All notable changes to this project are documented here. The format follows
 
 ## Unreleased
 
+### Changed
+
+- The README is now a short introduction with a new picture. Requirements,
+  updating, removing and the differences between OpenCode 1 and 2 moved to
+  [docs/install.md](docs/install.md).
+
+### Fixed
+
+- The documentation no longer asks for a separate Bun installation, shows the
+  install command of OpenCode 1, and says where OpenCode 2 shows the plugin's
+  warnings. The security notes list the current advisories.
+
 ## 0.5.0 - 2026-12-23
 
 ### Added
 
 - Support for OpenCode 2 (2.6.7 or newer). The same package and the same entry
   point work in OpenCode 1 and 2, with the same options and the same memory
-  files. See [Install](README.md#install) for the config of each version and for
+  files. See [Install](docs/install.md) for the config of each version and for
   the differences.
 
 ## 0.4.5 - 2026-12-23

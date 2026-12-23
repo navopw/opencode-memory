@@ -1,6 +1,9 @@
 # Architecture
 
-## Context Injection
+How the plugin works inside, for contributors and the curious. To use it, you only
+need [Install](install.md) and [Tools](tools.md).
+
+## Context injection
 
 ```text
                               +-----------------------+
@@ -17,7 +20,7 @@
 | Global memory store   |---->| System prompt hook    |
 | memories.json         |     |                       |
 +-----------------------+     | - Up to 10 pinned     |
-                               | - Up to 30 recent     |----+
+                              | - Up to 30 recent     |----+
 +-----------------------+     | - Last 90 days        |    |
 | Project memory store  |---->|                       |    |
 | projects/<id>.json    |     +-----------------------+    |
@@ -36,28 +39,28 @@
 +-----------------------+     +-----------------------+    |
 | New user message      |---->| Message hook          |    |
 +-----------------------+     |                       |    |
-                               | 1. Embed query if the |
-                               |    model is resident  |    |
-                               | 2. Score both stores  |    |
-                               | 3. Diversify matches  |    |
-                               | 4. Select up to 5     |----+
-                               +-----------+-----------+
-                                           |
-                               Model not resident, or
-                               memory has no vector?
-                                           |
-                                           v
-                               +-----------------------+
-                               | Score it on keywords, |
-                               | re-embed in the       |
-                               | background            |
-                               +-----------------------+
+                              | 1. Embed query if the |
+                              |    model is resident  |    |
+                              | 2. Score both stores  |    |
+                              | 3. Diversify matches  |    |
+                              | 4. Select up to 5     |----+
+                              +-----------+-----------+
+                                          |
+                              Model not resident, or
+                              memory has no vector?
+                                          |
+                                          v
+                              +-----------------------+
+                              | Score it on keywords, |
+                              | re-embed in the       |
+                              | background            |
+                              +-----------------------+
 
 +-----------------------+     +-----------------------+
 | "Remember ..." text   |---->| Add synthetic reminder|
 +-----------------------+     | to consider calling   |
-                               | memory_save           |
-                               +-----------------------+
+                              | memory_save           |
+                              +-----------------------+
 
 +-----------------------+     +-----------------------+
 | Memory tool call      |---->| Lock store, fsync,    |
@@ -164,14 +167,14 @@ Bun panics with `NAPI FATAL ERROR: Error::New napi_create_error`. The panic is a
 Bun teardown bug ([oven-sh/bun#24054](https://github.com/oven-sh/bun/issues/24054)),
 but OpenCode ships its own bundled Bun, so a plugin cannot wait for a fix. Not
 loading the addon is the part a plugin controls. Keeping it out also moves
-roughly 2 GB of resident memory out of the editor.
+more than 1 GB of resident memory out of the editor.
 
 The worker is spawned detached, in its own process group, so the terminal's
 Ctrl+C never reaches it. It leaves when its stdin closes, which happens as soon
-as OpenCode exits for any reason, when OpenCode 2 unloads the plugin, and also after `embedderIdleMs` without a
-request so an idle editor does not hold a model resident. Both exits go through
-`SIGKILL` deliberately: a graceful exit would unwind ONNX through NAPI, which is
-the crash being avoided.
+as OpenCode exits for any reason. It is also stopped when OpenCode 2 unloads the
+plugin, and leaves after `embedderIdleMs` without a request, so an idle editor
+does not hold a model resident. All exits go through `SIGKILL` deliberately: a
+graceful exit would unwind ONNX through NAPI, which is the crash being avoided.
 
 Choosing an interpreter takes one wrinkle. OpenCode is a Bun standalone
 executable, so `process.execPath` re-runs OpenCode rather than a script; the
@@ -186,10 +189,10 @@ Recovery distinguishes the two ways a worker can disappear. One that exits after
 answering requests, which is what the idle timeout looks like, is replaced on the
 next call; a tool call that raced the exit retries once rather than reporting a
 failure. One that exits without ever answering is treated as broken and held off
-by `embedderRetryMs`, so a worker that crashes on startup cannot be respawned —
-and reload a model — on every message.
+by `embedderRetryMs`, so a worker that crashes on startup is not respawned, and
+does not reload the model, on every message.
 
-## Source Layout
+## Source layout
 
 ```text
 src/
