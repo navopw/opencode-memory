@@ -263,10 +263,12 @@ describe("the real worker", () => {
 		fs.writeFileSync(path.join(library, "package.json"), `{"type":"module","exports":"./index.js"}`)
 		fs.copyFileSync(path.join(fixtures, "fake-transformers.js"), path.join(library, "index.js"))
 
+		const asked: string[] = []
 		// Names the checksums the way Hugging Face does: SHA-256 for large files, git's id for small ones.
 		const hub = Bun.serve({
 			port: 0,
 			fetch: ({ url }) => {
+				asked.push(url)
 				const name = FILES.find((file) => url.endsWith(`/m/resolve/r1/${file}`))
 				if (!name) return new Response(null, { status: 404 })
 				const content = `good ${name}`
@@ -308,15 +310,19 @@ describe("the real worker", () => {
 			const log = path.join(root, "downloads")
 			return fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n") : []
 		}
-		/** Puts a model where it could be, complete and undamaged. */
-		const put = (home: string) => {
+		/** Puts a model where it could be, complete and undamaged. With a date, it is one the plugin has downloaded. */
+		const put = (home: string, lastUsed?: number) => {
 			for (const name of FILES) {
 				fs.mkdirSync(path.dirname(path.join(home, name)), { recursive: true })
 				fs.writeFileSync(path.join(home, name), `good ${name}`)
 			}
+			if (lastUsed) {
+				fs.writeFileSync(path.join(home, "last-used"), "")
+				fs.utimesSync(path.join(home, "last-used"), new Date(lastUsed), new Date(lastUsed))
+			}
 			return home
 		}
-		return { root, models, home: path.join(models, "r1", "m"), start, run, downloads, put }
+		return { root, models, home: path.join(models, "r1", "m"), start, run, downloads, put, asked }
 	}
 
 	const firstLines = async (child: { stdout: ReadableStream<Uint8Array> }, last: (line: object) => boolean) => {
@@ -329,6 +335,7 @@ describe("the real worker", () => {
 		return lines()
 	}
 
+	const DAY = 24 * 60 * 60 * 1000
 	const DOWNLOADED = [{ downloading: true }, { ready: true }]
 	const LOADED = [{ ready: true }]
 
@@ -390,16 +397,17 @@ describe("the real worker", () => {
 
 	for (const name of ["config.json", "onnx/model.onnx"])
 		test(`downloads a damaged file again, and only that one: ${name}`, async () => {
-			const { home, put, run, downloads } = install()
-			fs.writeFileSync(path.join(put(home), name), "goo")
+			const { home, put, run, downloads, asked } = install()
+			fs.writeFileSync(path.join(put(home, Date.now()), name), "goo")
 			expect(await run()).toEqual(DOWNLOADED)
 			expect(downloads()).toEqual([`m/resolve/r1/${name}`])
+			expect(asked).toHaveLength(FILES.length)
 			expect(await run()).toEqual(LOADED)
 		})
 
 	test("does not download a model again that fails to load for another reason", async () => {
 		const { home, put, run, downloads } = install()
-		put(home)
+		put(home, Date.now())
 		expect(await run({ FAKE_LOAD_ERROR: "out of memory" })).toEqual([
 			{ downloading: true },
 			{ ready: false, error: "Error: out of memory" },
@@ -410,7 +418,7 @@ describe("the real worker", () => {
 
 	test("keeps a damaged file as long as nobody can say what it should be", async () => {
 		const { home, put, run } = install()
-		const file = path.join(put(home), "tokenizer.json")
+		const file = path.join(put(home, Date.now()), "tokenizer.json")
 		fs.writeFileSync(file, "goo")
 		expect((await run({ FAKE_HUB: "http://127.0.0.1:1/" })).at(-1).error).toContain("tokenizer.json is damaged")
 		expect(fs.readFileSync(file, "utf8")).toBe("goo")
@@ -443,15 +451,7 @@ describe("the real worker", () => {
 
 	test("deletes models it has not used for a month, and nothing else", async () => {
 		const { models, home, put, run } = install()
-		const DAY = 24 * 60 * 60 * 1000
-		const place = (name: string, lastUsed?: number) => {
-			const folder = put(path.join(models, name))
-			if (lastUsed) {
-				fs.writeFileSync(path.join(folder, "last-used"), "")
-				fs.utimesSync(path.join(folder, "last-used"), new Date(lastUsed), new Date(lastUsed))
-			}
-			return folder
-		}
+		const place = (name: string, lastUsed?: number) => put(path.join(models, name), lastUsed)
 		const unused = place("r0/m", Date.now() - 31 * DAY)
 		// An older version of the plugin in another window needs this one.
 		const elsewhere = place("other/model", Date.now() - 29 * DAY)
@@ -462,6 +462,34 @@ describe("the real worker", () => {
 
 		expect(await run()).toEqual(LOADED)
 		expect([unused, elsewhere, foreign, home].map((folder) => fs.existsSync(folder))).toEqual([false, true, true, true])
+	})
+
+	test("deletes nothing that somebody else has put there, or that a link leads to", async () => {
+		const { root, models, home, put, run, downloads } = install()
+		const linked = put(path.join(root, "disk", "model"), Date.now() - 400 * DAY)
+		const partial = path.join(root, "disk", "video.tmp.1.mp4")
+		fs.writeFileSync(partial, "")
+		fs.mkdirSync(models, { recursive: true })
+		fs.symlinkSync(path.join(root, "disk"), path.join(models, "linked"))
+
+		// Copied by hand and changed: it is used, but never counts as one of the plugin's.
+		const own = path.join(put(home), "tokenizer.json")
+		expect(await run()).toEqual(LOADED)
+		expect(fs.existsSync(path.join(home, "last-used"))).toBe(false)
+		fs.writeFileSync(own, "my own")
+		expect((await run()).at(-1).error).toContain("tokenizer.json is damaged")
+		expect(fs.readFileSync(own, "utf8")).toBe("my own")
+		expect(downloads()).toEqual([])
+		expect([linked, partial].map((name) => fs.existsSync(name))).toEqual([true, true])
+
+		// What it downloads itself is marked from the start. A file that is a dead link is downloaded again.
+		expect(await run({}, "r2")).toEqual(DOWNLOADED)
+		const config = path.join(models, "r2", "m", "config.json")
+		expect(fs.existsSync(path.join(models, "r2", "m", "last-used"))).toBe(true)
+		fs.rmSync(config)
+		fs.symlinkSync(path.join(root, "gone"), config)
+		expect((await run({}, "r2"))[0]).toEqual({ downloading: true })
+		expect(downloads().at(-1)).toBe("m/resolve/r2/config.json")
 	})
 })
 

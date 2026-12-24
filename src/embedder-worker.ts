@@ -121,7 +121,7 @@ function modelFolder(): string {
 /** What the library reads of a model. Weights and settings, no code. */
 const MODEL_FILES = ["config.json", "tokenizer_config.json", "tokenizer.json", path.join("onnx", "model.onnx")]
 
-/** Lies next to a model the plugin has used. Its date is the last time. */
+/** Lies in the model folders the plugin has made, and it deletes only there. Its date is the last use. */
 const USED = "last-used"
 
 /** Another window can run an older version that still needs its own model. */
@@ -130,7 +130,18 @@ const KEEP_UNUSED_MS = 30 * 24 * 60 * 60 * 1000
 /** What a download leaves free, so that others can go on writing. */
 const KEEP_FREE_BYTES = 100 * 1024 * 1024
 
-const namesIn = (folder: string) => fs.readdirSync(folder, { recursive: true }) as string[]
+/** All files below a folder. Links are not followed, what they lead to is not the plugin's. */
+function filesIn(folder: string): string[] {
+	let entries: fs.Dirent[] = []
+	try {
+		entries = fs.readdirSync(folder, { withFileTypes: true })
+	} catch {
+		// Not readable, so not the plugin's either.
+	}
+	return entries.flatMap((entry) =>
+		entry.isDirectory() ? filesIn(path.join(folder, entry.name)).map((name) => path.join(entry.name, name)) : [entry.name],
+	)
+}
 
 function canWrite(folder: string): boolean {
 	try {
@@ -152,11 +163,12 @@ function freeBytes(folder: string): number {
 	}
 }
 
-/** Also deletes the models of earlier versions and settings, but only what the plugin itself has marked. */
+/** Also deletes the models of earlier versions and settings, but none that somebody else has put there. */
 function markUsed(folder: string, model: string) {
 	try {
-		fs.writeFileSync(path.join(model, USED), "")
-		for (const name of namesIn(folder)) {
+		const own = path.join(model, USED)
+		if (fs.existsSync(own)) fs.writeFileSync(own, "")
+		for (const name of filesIn(folder)) {
 			if (path.basename(name) !== USED) continue
 			const mark = path.join(folder, name)
 			if (Date.now() - fs.statSync(mark).mtimeMs > KEEP_UNUSED_MS)
@@ -173,9 +185,10 @@ function markUsed(folder: string, model: string) {
  * deleted. Any other reason why a model does not load must not cost a download.
  */
 async function removeDamaged(model: string, url: string) {
-	for (const name of namesIn(model)) {
+	for (const name of filesIn(model)) {
+		if (name === USED) continue
 		const file = path.join(model, name)
-		if (!fs.statSync(file).isFile()) continue
+		if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) continue
 		const head = { method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(10_000) } as const
 		const answer = await fetch(`${url}${name}`, head).catch(() => null)
 		const [expected] = /[0-9a-f]{64}|[0-9a-f]{40}/.exec(answer?.headers.get("x-linked-etag") ?? "") ?? []
@@ -232,10 +245,14 @@ async function loadModel(): Promise<Extractor> {
 		const finished = await loadLocal(folder)
 		if (finished) return finished
 		// Hundreds of megabytes each, left behind by downloads that were killed.
-		for (const name of namesIn(folder)) {
+		for (const name of filesIn(folder)) {
 			if (/\.tmp\.\d+\./.test(name)) fs.rmSync(path.join(folder, name), { force: true })
 		}
-		if (fs.existsSync(homeIn(folder))) await removeDamaged(homeIn(folder), url)
+		const home = homeIn(folder)
+		if (!fs.existsSync(home)) {
+			fs.mkdirSync(home, { recursive: true })
+			fs.writeFileSync(path.join(home, USED), "")
+		} else if (fs.existsSync(path.join(home, USED))) await removeDamaged(home, url)
 		return await load(folder, false, (event) => {
 			// Keeps the lock from looking abandoned while the download makes progress,
 			// or on a slow line another window would delete it halfway and start over.

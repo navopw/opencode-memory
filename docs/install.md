@@ -81,8 +81,8 @@ plugin itself takes about 550 MB in `~/.cache/opencode/`.
 The model lies in a folder of its own, `~/.cache/opencode-memory/models/`, or
 `$XDG_CACHE_HOME/opencode-memory/models/` if you have set that variable. All
 OpenCode windows, both major versions and later versions of the plugin share it.
-A model that nothing has used for 30 days is deleted. A computer without internet
-access can use a copy of the folder from another one.
+A model that the plugin has downloaded and nothing has used for 30 days is deleted.
+A computer without internet access can use a copy of the folder from another one.
 
 To check the installation, ask OpenCode to list its memory tools. It should name
 `memory_save`, `memory_recall`, `memory_list`, `memory_update` and

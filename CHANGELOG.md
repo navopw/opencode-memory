@@ -32,8 +32,9 @@ All notable changes to this project are documented here. The format follows
 - The search model lies in `~/.cache/opencode-memory/models/`, outside the package,
   so an update of the plugin no longer downloads it again. It is pinned to one
   commit. Damaged files are found and downloaded again, no download starts without
-  enough free disk space, and models that nothing has used for 30 days are deleted.
-  To remove the plugin completely, delete that folder as well.
+  enough free disk space, and what the plugin has downloaded but nothing has used
+  for 30 days is deleted. To remove the plugin completely, delete that folder as
+  well.
 - After a change of the model all memories get new search data at once, instead of 10
   with each message. `backfillBatch` now says how many are written at a time, and
   its default is 100.

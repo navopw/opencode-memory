@@ -237,7 +237,7 @@ plugin into a new folder and would download it again with each update:
   <commit>/<author>/<model>/         a model pinned to a commit
   <author>/<model>/                  a model without one
     config.json, tokenizer.json, tokenizer_config.json, onnx/model.onnx
-    last-used                        its date says when the model was loaded last
+    last-used                        only in folders the plugin has made; its date is the last use
 ```
 
 - **Pinned.** The default model is loaded from one commit of its repository, never
@@ -251,8 +251,9 @@ plugin into a new folder and would download it again with each update:
   the reason is another one, and nothing is downloaded.
 - **Old models.** Whichever worker loads a model also deletes those that have a
   `last-used` older than 30 days. Another window can run an older version that
-  needs its own model, so nothing is deleted right after an update. Folders
-  without that file are left alone.
+  needs its own model, so nothing is deleted right after an update.
+- **Models of others.** Without a `last-used`, the plugin did not make the folder,
+  and it deletes nothing in there. It does not follow links either.
 - **No access.** If the folder cannot be written, the model goes into the package,
   as in every version up to 0.5.0. A model that is already there is used.
 
