@@ -4,10 +4,10 @@ import * as os from "node:os"
 import * as path from "node:path"
 import plugin from "../src/index.ts"
 import { embed, holdEmbedder, isEmbedderReady, resetEmbedders } from "../src/embedding.ts"
-import { clearStoreCache, globalPath, legacyProjectPath } from "../src/store.ts"
+import { clearStoreCache, globalPath, legacyProjectPath, loadMemories } from "../src/store.ts"
 import { worktreeOf } from "../src/v2.ts"
 import type { V2Context, V2Message, V2Prompt, V2Request, V2Tool } from "../src/v2-types.ts"
-import { memory, tmpConfig, useBrokenEmbedder, useEmbedder, writeStore } from "./helpers.ts"
+import { memory, TEST_SIGNATURE, tmpConfig, useBrokenEmbedder, useEmbedder, writeStore } from "./helpers.ts"
 
 const dirs: string[] = []
 const tmpDir = (git = true) => {
@@ -170,6 +170,17 @@ describe("tools", () => {
 })
 
 describe("hooks", () => {
+	test("do not have to run before memories get the vectors of a new model", async () => {
+		const config = freshConfig()
+		useEmbedder(config)
+		const file = globalPath(config.dir)
+		writeStore(file, [memory({ embeddingModel: "former/model#mean" })])
+		await load(config)
+		const model = () => loadMemories(file, config)[0].embeddingModel
+		for (let i = 0; i < 50 && model() !== TEST_SIGNATURE; i++) await new Promise((r) => setTimeout(r, 20))
+		expect(model()).toBe(TEST_SIGNATURE)
+	})
+
 	test("add the memory block to the system prompt of every request that repeats the conversation", async () => {
 		const config = freshConfig()
 		useBrokenEmbedder(config)

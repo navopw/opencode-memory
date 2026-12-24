@@ -3,7 +3,7 @@ import { embeddingSignature } from "../config.ts"
 import type { PluginContext } from "../context.ts"
 import { embed } from "../embedding.ts"
 import { collect, contentKey, storeFor } from "../memories.ts"
-import { cosine, isComparable } from "../scoring.ts"
+import { cosine, differsInDetail, isComparable } from "../scoring.ts"
 import { newId, roundVector, updateStore } from "../store.ts"
 import type { Memory, Scope } from "../types.ts"
 import { contentSchema, embedderNote, formatMemory, pinnedNote, scopeSchema, tagsSchema, typeSchema } from "./shared.ts"
@@ -42,14 +42,16 @@ export const saveTool = ({ config }: PluginContext) =>
 				const key = contentKey(args.content)
 				const known = collect(config, ctx.worktree, scope === "project" ? "all" : "global")
 				const isUpdate = known.some((x) => x.scope === scope && contentKey(x.m.content) === key)
+				let note = ""
 				if (!args.force && !isUpdate) {
-					const [best] = known
+					const similar = known
 						.map((x) => {
 							const vectorScore = isComparable(x.m, config) ? cosine(embedding, x.m.embedding) : 0
 							return { ...x, s: contentKey(x.m.content) === key ? 1 : vectorScore }
 						})
 						.filter((x) => x.s >= config.duplicateThreshold)
 						.sort((a, b) => b.s - a.s)
+					const best = similar.find((x) => !differsInDetail(args.content, x.m.content))
 					if (best) {
 						// Changing a global memory for the sake of one project changes it for all.
 						const advice =
@@ -61,6 +63,11 @@ export const saveTool = ({ config }: PluginContext) =>
 							`${formatMemory(best.m, best.scope, { full: true })}\n\n${advice}`
 						)
 					}
+					// "90 days" next to "14 days" can be a second fact or a correction. Only the
+					// model knows, and both would be added to the same messages from now on.
+					const near = similar.find((x) => x.scope === scope)
+					if (near)
+						note = `\n\nNote: this one is very similar and was kept. If the new one corrects or repeats it, delete it with memory_forget.\n${formatMemory(near.m, near.scope, { full: true })}`
 				}
 
 				const result = updateStore(storeFor(config, ctx.worktree, scope), config, (data) => {
@@ -91,7 +98,7 @@ export const saveTool = ({ config }: PluginContext) =>
 					return { memory, updated: false }
 				})
 
-				return `${result.updated ? "Updated existing" : "Saved"} ${scope} memory ${result.memory.id}${embedderNote(embedding.length > 0)}:\n${result.memory.content}${pinnedNote(result.memory)}`
+				return `${result.updated ? "Updated existing" : "Saved"} ${scope} memory ${result.memory.id}${embedderNote(embedding.length > 0)}:\n${result.memory.content}${pinnedNote(result.memory)}${note}`
 			} catch (e) {
 				return `Failed to save memory: ${e}`
 			}

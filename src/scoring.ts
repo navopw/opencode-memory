@@ -92,6 +92,47 @@ export function isRelevant(
 	return matchesKeywords(config, m, queryTokens)
 }
 
+/** Come and go between two wordings of the same sentence. */
+const FILLERS = new Set("a an the this user der die das den dem dieser diese dieses nutzer el la le les los las".split(" "))
+
+/**
+ * The words in their order, without FILLERS. In scripts without spaces, each character counts as one.
+ * "C#" and "C++" are words, and so are signs like < and €.
+ */
+const wordOrder = (text: string): string[] => {
+	const spaced = text.toLowerCase().replace(UNSPACED, (run) => ` ${[...run].join(" ")} `)
+	return (spaced.match(/[\p{L}\p{M}\p{N}]+[+#]*|[\p{Sm}\p{Sc}]+/gu) ?? []).filter((word) => !FILLERS.has(word)).map(stem)
+}
+
+/** Length of the longest common subsequence: words both texts have, in the same order. */
+function sharedInOrder(a: string[], b: string[]): number {
+	let row = new Uint16Array(b.length + 1)
+	for (const word of a) {
+		const next = new Uint16Array(b.length + 1)
+		for (let i = 0; i < b.length; i++) next[i + 1] = word === b[i] ? row[i] + 1 : Math.max(row[i + 1], next[i])
+		row = next
+	}
+	return row[b.length]
+}
+
+/**
+ * Whether two texts that mean nearly the same still state two different things.
+ * No model tells "30 minutes" from "60 minutes" or notices a "not", their vectors
+ * are closer than those of many a rewording. But who writes the same thing down
+ * again uses other words in another order, while another number, name or "not"
+ * leaves the rest of the sentence as it is. And exactly the same words in another
+ * order are two things that have changed places. Measured in bench/duplicates.ts.
+ */
+export function differsInDetail(a: string, b: string): boolean {
+	const numbers = (text: string) => (text.match(/\d+/g) ?? []).sort().join()
+	if (numbers(a) !== numbers(b)) return true
+	const [first, second] = [wordOrder(a), wordOrder(b)]
+	const length = Math.max(first.length, second.length)
+	const changed = length - sharedInOrder(first, second)
+	if (changed > 0 && first.sort().join(" ") === second.sort().join(" ")) return true
+	return changed === 1 || (changed > 0 && changed <= 0.35 * length)
+}
+
 /** Skip hits that are an already-selected hit, or a near-duplicate of one. */
 export function diversify<T extends { m: Memory }>(config: Config, hits: T[], k: number): T[] {
 	const out: T[] = []
@@ -102,14 +143,15 @@ export function diversify<T extends { m: Memory }>(config: Config, hits: T[], k:
 				o.m.id === h.m.id ||
 				(isComparable(o.m, config) &&
 					isComparable(h.m, config) &&
-					cosine(o.m.embedding, h.m.embedding) >= config.nearDupeThreshold),
+					cosine(o.m.embedding, h.m.embedding) >= config.nearDupeThreshold &&
+					!differsInDetail(o.m.content, h.m.content)),
 		)
 		if (!dup) out.push(h)
 	}
 	return out
 }
 
-/** About as much as these models read at once in training. */
+/** About as much as the smaller models read at once in training. */
 const PART_LENGTH = 500
 
 /**

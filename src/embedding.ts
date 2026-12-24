@@ -12,7 +12,7 @@ type EmbedderState = {
 	failedAt: number
 	/** Absent when a test installed an embedder directly. */
 	child: Embedder | null
-	/** Stops a worker that is still loading its model. */
+	/** Lets go of a worker that is still loading its model. */
 	loading: AbortController | null
 	/** Identifies the attempt that owns this entry; see loadEmbedder. */
 	generation: number
@@ -164,11 +164,9 @@ function loadEmbedder(config: Config): Promise<EmbedFn | null> {
 	return state.promise
 }
 
-export const warmEmbedder = (config: Config) => {
-	void loadEmbedder(config)
-}
+export const warmEmbedder = (config: Config) => loadEmbedder(config)
 
-const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T | null> =>
+export const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T | null> =>
 	new Promise((resolve, reject) => {
 		const timer = setTimeout(() => resolve(null), ms)
 		promise.then(resolve, reject).finally(() => clearTimeout(timer))

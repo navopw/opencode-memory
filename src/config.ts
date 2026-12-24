@@ -6,6 +6,8 @@ export type Config = {
 	dir: string
 	/** Embedding model, runs locally on CPU via transformers.js (ONNX). */
 	embeddingModel: string
+	/** Commit of the model repository to load, or empty for its newest state. Not an option. */
+	revision: string
 	/**
 	 * Sentence pooling. Must match how the model was trained: bge uses the CLS
 	 * token, e5 and the MiniLM family average the token vectors. Getting this
@@ -27,7 +29,7 @@ export type Config = {
 	keywordMinHits: number
 	/** Hits this similar to an already-selected hit are skipped (diversification). */
 	nearDupeThreshold: number
-	/** memory_save refuses to create a second memory this similar to an existing one. */
+	/** memory_save refuses a second memory this similar to an existing one, unless it differs in a detail. */
 	duplicateThreshold: number
 	/** System prompt core block limits. */
 	maxPinned: number
@@ -54,7 +56,7 @@ export type Config = {
 	embedderIdleMs: number
 	/** Do not re-inject a memory into a session within this many turns. */
 	reinjectAfterTurns: number
-	/** Max memories to backfill embeddings for in a single pass. */
+	/** The backfill writes the store each time it has made this many vectors. 0 turns it off. */
 	backfillBatch: number
 	/** Refuse unexpectedly large stores instead of blocking the OpenCode process. */
 	maxStoreBytes: number
@@ -67,41 +69,68 @@ export type Config = {
 
 const BGE_QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
 
-export type ModelProfile = Pick<Config, "pooling" | "queryPrefix" | "documentPrefix" | "injectThreshold">
+export type ModelProfile = Pick<
+	Config,
+	"revision" | "pooling" | "queryPrefix" | "documentPrefix" | "injectThreshold" | "duplicateThreshold"
+>
+
+/** Fits most models, and is what every model had before the limit was measured. */
+const DUPLICATE_THRESHOLD = 0.92
 
 /**
  * Everything that has to match the model: the pooling and prefixes it was
- * trained with, and the similarity threshold its score distribution implies.
+ * trained with, and the two similarity thresholds its score distribution implies.
  *
- * All four travel together because none of them is portable. Mispooling a model
+ * They travel together because none of them is portable. Mispooling a model
  * still yields plausible-looking vectors that retrieve measurably worse, and a
  * threshold tuned for one model is meaningless for another: bge-small separates
  * relevant from irrelevant pairs at 0.79 against 0.49, while multilingual-e5
  * puts the same split at 0.93 against 0.77.
  *
- * Thresholds are the F1-optimal value measured by `bun run bench`. Only models
- * that have actually been benchmarked are listed here.
+ * The thresholds are measured by `bun run bench`, see docs/benchmark.md. Only
+ * models that have actually been benchmarked are listed here.
  */
 export const MODEL_PROFILES: Record<string, ModelProfile> = {
+	"hotchpotch/bekko-embedding-v1-a25m": {
+		revision: "44f0b8af0f487acd0ccf1a7cb7ae7a29a6dfc09c",
+		pooling: "mean",
+		queryPrefix: "",
+		documentPrefix: "",
+		injectThreshold: 0.52,
+		duplicateThreshold: 0.87,
+	},
 	"Xenova/paraphrase-multilingual-MiniLM-L12-v2": {
+		revision: "",
 		pooling: "mean",
 		queryPrefix: "",
 		documentPrefix: "",
 		injectThreshold: 0.59,
+		duplicateThreshold: DUPLICATE_THRESHOLD,
 	},
 	"Xenova/bge-small-en-v1.5": {
+		revision: "",
 		pooling: "cls",
 		queryPrefix: BGE_QUERY_PREFIX,
 		documentPrefix: "",
 		injectThreshold: 0.77,
+		duplicateThreshold: DUPLICATE_THRESHOLD,
 	},
 	"Xenova/multilingual-e5-small": {
+		revision: "",
 		pooling: "mean",
 		queryPrefix: "query: ",
 		documentPrefix: "passage: ",
 		injectThreshold: 0.91,
+		duplicateThreshold: 0.95,
 	},
-	"Xenova/all-MiniLM-L6-v2": { pooling: "mean", queryPrefix: "", documentPrefix: "", injectThreshold: 0.53 },
+	"Xenova/all-MiniLM-L6-v2": {
+		revision: "",
+		pooling: "mean",
+		queryPrefix: "",
+		documentPrefix: "",
+		injectThreshold: 0.53,
+		duplicateThreshold: DUPLICATE_THRESHOLD,
+	},
 }
 
 /**
@@ -112,29 +141,33 @@ export const MODEL_PROFILES: Record<string, ModelProfile> = {
 export function profileFor(model: string): ModelProfile {
 	const known = MODEL_PROFILES[model]
 	if (known) return known
-	if (/e5/i.test(model))
-		return { pooling: "mean", queryPrefix: "query: ", documentPrefix: "passage: ", injectThreshold: 0.91 }
-	if (/bge/i.test(model))
-		return { pooling: "cls", queryPrefix: BGE_QUERY_PREFIX, documentPrefix: "", injectThreshold: 0.77 }
-	return { pooling: "mean", queryPrefix: "", documentPrefix: "", injectThreshold: 0.45 }
+	if (/e5/i.test(model)) return MODEL_PROFILES["Xenova/multilingual-e5-small"]
+	if (/bge/i.test(model)) return MODEL_PROFILES["Xenova/bge-small-en-v1.5"]
+	return {
+		revision: "",
+		pooling: "mean",
+		queryPrefix: "",
+		documentPrefix: "",
+		injectThreshold: 0.45,
+		duplicateThreshold: DUPLICATE_THRESHOLD,
+	}
 }
 
 /**
- * Multilingual by default: it has the best cross-lingual recall in the expanded
- * benchmark while retaining strong overall ranking, and its wide similarity gap
- * makes the fixed injection threshold forgiving.
+ * Multilingual, and the best ranking of the models in the benchmark, above all
+ * when question and memory are in different languages. Half the download and half
+ * the memory of the default before it.
  */
-export const DEFAULT_MODEL = "Xenova/paraphrase-multilingual-MiniLM-L12-v2"
+export const DEFAULT_MODEL = "hotchpotch/bekko-embedding-v1-a25m"
 
 export const DEFAULTS: Config = {
 	dir: path.join(os.homedir(), ".config", "opencode", "memory"),
 	embeddingModel: DEFAULT_MODEL,
-	// Supplies pooling, both prefixes, and injectThreshold for the default model.
+	// Supplies everything that depends on the model.
 	...profileFor(DEFAULT_MODEL),
 	topK: 5,
 	keywordMinHits: 2,
 	nearDupeThreshold: 0.95,
-	duplicateThreshold: 0.92,
 	maxPinned: 10,
 	maxIndexLines: 30,
 	indexMaxAgeDays: 90,
@@ -144,7 +177,7 @@ export const DEFAULTS: Config = {
 	embedderRetryMs: 5 * 60 * 1000,
 	embedderIdleMs: 30 * 60 * 1000,
 	reinjectAfterTurns: 8,
-	backfillBatch: 10,
+	backfillBatch: 100,
 	maxStoreBytes: 10 * 1024 * 1024,
 	lockStaleMs: 30_000,
 	lockRetries: 5,
@@ -267,9 +300,10 @@ export function resolveConfig(
 }
 
 /**
- * Identifies which settings produced a stored vector. Pooling and the document
- * prefix change the vector as much as the model does, so all three are compared
- * before a stored embedding is trusted; a change re-embeds via the backfill.
+ * Identifies which settings produced a stored vector. The revision, pooling and
+ * the document prefix change the vector as much as the model does, so all of them
+ * are compared before a stored embedding is trusted; a change re-embeds via the
+ * backfill.
  */
 export const embeddingSignature = (config: Config) =>
-	`${config.embeddingModel}#${config.pooling}${config.documentPrefix ? `#${config.documentPrefix.trim()}` : ""}`
+	`${config.embeddingModel}${config.revision && `@${config.revision.slice(0, 7)}`}#${config.pooling}${config.documentPrefix ? `#${config.documentPrefix.trim()}` : ""}`

@@ -1,6 +1,6 @@
 import { tool } from "@opencode-ai/plugin"
 import type { PluginContext } from "../context.ts"
-import { embed } from "../embedding.ts"
+import { embed, withTimeout } from "../embedding.ts"
 import { backfill, collect, droppedRecords } from "../memories.ts"
 import { contentWords, diversify, keywordHits, matchesKeywords, score, tokenize } from "../scoring.ts"
 import { droppedNote, embedderNote, formatMemory, scopeFilterSchema, typeSchema } from "./shared.ts"
@@ -20,8 +20,9 @@ export const recallTool = ({ config, log }: PluginContext) =>
 			try {
 				const scope = args.scope ?? "all"
 				const queryEmbedding = await embed(config, args.query, true, false)
-				// Give embedding-less memories a vector now that we have a model.
-				if (queryEmbedding) await backfill(config, ctx.worktree, scope, log)
+				// Give embedding-less memories a vector now that we have a model. After a
+				// change of the model that is all of them; the rest follows in the background.
+				if (queryEmbedding) await withTimeout(backfill(config, ctx.worktree, scope, log), config.hookTimeoutMs)
 
 				const queryTokens = tokenize(args.query, true)
 				const scored = collect(config, ctx.worktree, scope)

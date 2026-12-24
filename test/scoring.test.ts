@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import {
 	cosine,
+	differsInDetail,
 	diversify,
 	isComparable,
 	isRelevant,
@@ -140,7 +141,51 @@ describe("long messages", () => {
 	})
 })
 
+describe("two texts that differ in a detail", () => {
+	test("state two things, whatever the language", () => {
+		for (const [a, b] of [
+			["Redis keeps sessions for 30 minutes", "Sessions stay in Redis for 60 minutes"],
+			["Uses pnpm", "Uses npm"],
+			["Mira is responsible for the billing service", "Tom is responsible for the billing service"],
+			["The user wants emojis in commit messages", "The user does not want emojis in commit messages"],
+			["Generated files are committed", "Generated files are not committed"],
+			["Die Migrationen laufen automatisch beim Start", "Die Migrationen laufen nicht automatisch beim Start"],
+			["可以直接推送到主分支", "不可以直接推送到主分支"],
+			["The user prefers tabs over spaces for indentation", "The user prefers spaces over tabs for indentation"],
+			["The gateway calls the auth service", "The auth service calls the gateway"],
+			["3 retries with a pause of 5 seconds", "5 retries with a pause of 3 seconds"],
+			["The driver is written in C#", "The driver is written in C++"],
+			["Retry when latency is < 200 ms", "Retry when latency is > 200 ms"],
+			[
+				"The staging database runs on db1 in Frankfurt and is backed up every night by the ops team",
+				"The production database runs on db1 in Dublin and is backed up every hour by the ops team",
+			],
+		])
+			expect([a, differsInDetail(a, b)]).toEqual([a, true])
+	})
+
+	test("are not what the same text in other words looks like", () => {
+		for (const [a, b] of [
+			["User prefers short commit messages.", "The user prefers short commit messages"],
+			["This project uses pnpm", "The project uses pnpm"],
+			["Deploys never happen on a Friday", "We never deploy on Fridays"],
+			["Logs are kept for 14 days and then deleted", "After 14 days logs are deleted"],
+			["Im Backend wird Kotlin verwendet, kein Java", "Das Backend ist in Kotlin geschrieben, nicht in Java"],
+			["发布之前必须先在预发布环境测试", "上线前一定要先在预发布环境里测试"],
+		])
+			expect([a, differsInDetail(a, b)]).toEqual([a, false])
+	})
+})
+
 describe("diversify", () => {
+	test("shows two memories next to each other that differ in a number", () => {
+		const hits = [
+			{ m: memory({ id: "a", content: "Staging logs are kept for 14 days", embedding: [1, 0] }) },
+			{ m: memory({ id: "b", content: "Staging logs are kept for 90 days", embedding: [0.999, 0.0447] }) },
+		]
+		expect(diversify(config, hits, 5)).toHaveLength(2)
+	})
+
 	test("skips near-duplicates but keeps distinct memories", () => {
 		const hits = [
 			{ m: memory({ id: "a", embedding: [1, 0] }) },

@@ -34,9 +34,13 @@ The plugin is registered twice, usually in both `~/.config/opencode/` and the
 
 The model is still downloading, or the embedder process could not start. After a
 failure the plugin tries again when `embedderRetryMs` has passed, 5 minutes by
-default. If the [warnings](#see-the-plugins-warnings) say the embedder could not be
-started, install [Bun](https://bun.sh/) and set `OPENCODE_MEMORY_RUNTIME` to the
-path of its `bun` binary. On Intel Macs, keyword search is all there is.
+default. A damaged model file is found and downloaded again by itself, but not one
+that you copied there. If a model still cannot be loaded, delete
+`~/.cache/opencode-memory` and restart. The download does not start if it would
+leave less than 100 MB of free disk space. If the
+[warnings](#see-the-plugins-warnings) say the embedder could not be started,
+install [Bun](https://bun.sh/) and set `OPENCODE_MEMORY_RUNTIME` to the path of
+its `bun` binary. On Intel Macs, keyword search is all there is.
 
 ## OpenCode crashes on Ctrl+C with `NAPI FATAL ERROR`
 
@@ -45,7 +49,7 @@ which crashed it on exit.
 
 ## An embedder process keeps running
 
-One per running OpenCode is expected. It holds the search model and uses more than
+One per running OpenCode is expected. It holds the search model and uses about
 1 GB of memory. It ends with OpenCode, and after `embedderIdleMs` without a
 request. OpenCode 2 keeps a background server after the terminal is closed;
 `opencode service stop` ends the server and the embedder. During the first start

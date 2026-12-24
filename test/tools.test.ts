@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import * as fs from "node:fs"
 import { embeddingSignature, type Config } from "../src/config.ts"
+import { setEmbedder } from "../src/embedding.ts"
 import { coreBlock } from "../src/prompt.ts"
 import { clearStoreCache, globalPath, loadStore, projectIdPath, projectPath } from "../src/store.ts"
 import { createTools } from "../src/tools/index.ts"
-import { cleanup, ctxFor, memory, toolCtx, tmpConfig, useBrokenEmbedder, useEmbedder, writeStore } from "./helpers.ts"
+import { cleanup, ctxFor, fakeEmbed, memory, toolCtx, tmpConfig, useBrokenEmbedder, useEmbedder, writeStore } from "./helpers.ts"
 
 const configs: ReturnType<typeof tmpConfig>[] = []
 
@@ -112,6 +113,34 @@ describe("memory_save", () => {
 		}
 	})
 
+	test("saves a memory that differs in a number, a name or a \"not\", however similar the vectors are", async () => {
+		const { config, worktree, call } = setup({ duplicateThreshold: 0.5 })
+		for (const content of [
+			"Logs of the web shop are kept for 14 days",
+			"Logs of the web shop are kept for 90 days",
+			"Logs of the admin panel are kept for 90 days",
+			"Logs of the admin panel are not kept for 90 days",
+		])
+			expect(await call("memory_save", { content })).toContain("Saved")
+		expect(await call("memory_save", { content: "For 14 days the web shop logs are kept" })).toContain("Not saved")
+		expect(loadStore(projectPath(config, worktree), config).data.memories).toHaveLength(4)
+	})
+
+	test("names the similar memory it has kept, so that a correction can replace it", async () => {
+		const { call } = setup({ duplicateThreshold: 0.5 })
+		expect(await call("memory_save", { content: "Logs are kept for 7 days", scope: "global" })).not.toContain("Note:")
+		const first = await call("memory_save", { content: "Logs are kept for 14 days" })
+		// A project can differ from what holds everywhere else.
+		expect(first).not.toContain("Note:")
+		const id = first.match(/memory (\S+):/)![1]
+
+		const second = await call("memory_save", { content: "Logs are kept for 90 days" })
+		expect(second).toContain("Saved project memory")
+		expect(second).toContain("delete it with memory_forget")
+		expect(second).toContain(`[${id}][project][fact] "Logs are kept for 14 days"`)
+		expect(await call("memory_save", { content: "Uses Bun" })).not.toContain("Note:")
+	})
+
 	test("force overrides the near-duplicate check", async () => {
 		const { config, worktree, call } = setup()
 
@@ -158,6 +187,23 @@ describe("memory_recall", () => {
 		const stored = loadStore(projectPath(config, worktree), config).data.memories[0]
 		expect(stored.embeddingModel).toBe(embeddingSignature(config))
 		expect(stored.embedding.length).toBeGreaterThan(0)
+	})
+
+	test("does not wait for all vectors after a change of the model", async () => {
+		const { config, call } = setup({ hookTimeoutMs: 100 })
+		setEmbedder(embeddingSignature(config), async (text, isQuery) => {
+			if (!isQuery) await new Promise((resolve) => setTimeout(resolve, 20))
+			return fakeEmbed(text, isQuery)
+		})
+		const file = globalPath(config.dir)
+		const old = Array.from({ length: 50 }, (_, i) =>
+			memory({ id: `m${i}`, content: `The service${i} runs on Buildkite`, embeddingModel: "former/model#mean" }),
+		)
+		writeStore(file, old)
+
+		const started = Date.now()
+		expect(await call("memory_recall", { query: "where does service7 run" })).toContain("The service7 runs")
+		expect(Date.now() - started).toBeLessThan(700)
 	})
 
 	test("still answers when the store cannot be written", async () => {

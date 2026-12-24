@@ -34,7 +34,7 @@ opencode plugin -g @navopw/opencode-memory
 Restart OpenCode and say *"Remember that I prefer short commit messages."* Then
 open a new session and ask *"What do you remember about me?"*
 
-The first start downloads a search model of about 470 MB.
+The first start downloads a search model of about 234 MB, once.
 [More about installing, updating and removing](https://github.com/navopw/opencode-memory/blob/main/docs/install.md)
 
 ## Documentation
@@ -50,4 +50,7 @@ The first start downloads a search model of about 470 MB.
 
 ## License
 
-[MIT](https://github.com/navopw/opencode-memory/blob/main/LICENSE)
+[MIT](https://github.com/navopw/opencode-memory/blob/main/LICENSE). The search
+model it downloads is
+[bekko-embedding-v1-a25m](https://huggingface.co/hotchpotch/bekko-embedding-v1-a25m)
+by Yuichi Tateno, also MIT.

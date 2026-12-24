@@ -15,12 +15,39 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The search model is now
+  [bekko-embedding-v1-a25m](https://huggingface.co/hotchpotch/bekko-embedding-v1-a25m).
+  In the benchmark the right memory is among the first five for 93% of the
+  questions instead of 87%, and for 96% instead of 79% when question and memory are
+  in different languages. The download is 234 MB instead of 487, and the embedder
+  process uses about 1 GB of memory instead of 2.
+  - The first start after the update downloads it. After that your memories get new
+    search data by themselves, in a few seconds for 1,000 memories. Until then they
+    are found by shared words.
+  - If you use OpenCode 1 and 2, update the plugin in both. 0.5.0 opens the same
+    files and loses nothing, but the two keep replacing each other's search data.
+  - Another `embeddingModel` in your config stays as it is, and so does a threshold
+    you have set. `injectThreshold` is a little stricter with the new model: `0.59`,
+    the default until now, adds about 15% fewer memories. The new default is `0.52`.
+- The search model lies in `~/.cache/opencode-memory/models/`, outside the package,
+  so an update of the plugin no longer downloads it again. It is pinned to one
+  commit. Damaged files are found and downloaded again, no download starts without
+  enough free disk space, and what the plugin has downloaded but nothing has used
+  for 30 days is deleted. To remove the plugin completely, delete that folder as
+  well.
+- After a change of the model all memories get new search data at once, instead of 10
+  with each message. `backfillBatch` now says how many are written at a time, and
+  its default is 100.
 - The README is now a short introduction with a new picture. Requirements,
   updating, removing and the differences between OpenCode 1 and 2 moved to
   [docs/install.md](docs/install.md).
 
 ### Fixed
 
+- `memory_save` no longer refuses a memory that differs from an existing one in a
+  number, a name or a "not". A repeat with one other word is therefore saved, too.
+  If the two are very similar, the answer names the older one, so that a correction
+  can replace it. The limit now depends on the search model.
 - OpenCode 1 passes tool arguments on unchecked. A memory saved with an unknown
   type, or with tags that are not a list, was reported as saved and then lost the
   next time the store was read. Such a call is now refused with an explanation.
@@ -69,6 +96,7 @@ All notable changes to this project are documented here. The format follows
   as a crash, which switched to keyword search for five minutes.
 - Several OpenCode windows starting at once download the search model once, not
   once each, and what an interrupted download left behind is deleted.
+- In OpenCode 2, a short run no longer cancels the download of the search model.
 - In OpenCode 2, added memories start on a new line instead of directly after the
   last word of the message.
 - Loading the plugin no longer changes `process.emit`, `process.reallyExit` and
