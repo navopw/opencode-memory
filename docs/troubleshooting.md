@@ -34,9 +34,11 @@ The plugin is registered twice, usually in both `~/.config/opencode/` and the
 
 The model is still downloading, or the embedder process could not start. After a
 failure the plugin tries again when `embedderRetryMs` has passed, 5 minutes by
-default. A damaged model file is found and downloaded again by itself. The
-download does not start if it would leave less than 100 MB of free disk space. If
-the [warnings](#see-the-plugins-warnings) say the embedder could not be started,
+default. A damaged model file is found and downloaded again by itself, but not one
+that you copied there. If a model still cannot be loaded, delete
+`~/.cache/opencode-memory` and restart. The download does not start if it would
+leave less than 100 MB of free disk space. If the
+[warnings](#see-the-plugins-warnings) say the embedder could not be started,
 install [Bun](https://bun.sh/) and set `OPENCODE_MEMORY_RUNTIME` to the path of
 its `bun` binary. On Intel Macs, keyword search is all there is.
 
