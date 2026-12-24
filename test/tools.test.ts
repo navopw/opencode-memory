@@ -126,6 +126,21 @@ describe("memory_save", () => {
 		expect(loadStore(projectPath(config, worktree), config).data.memories).toHaveLength(4)
 	})
 
+	test("names the similar memory it has kept, so that a correction can replace it", async () => {
+		const { call } = setup({ duplicateThreshold: 0.5 })
+		expect(await call("memory_save", { content: "Logs are kept for 7 days", scope: "global" })).not.toContain("Note:")
+		const first = await call("memory_save", { content: "Logs are kept for 14 days" })
+		// A project can differ from what holds everywhere else.
+		expect(first).not.toContain("Note:")
+		const id = first.match(/memory (\S+):/)![1]
+
+		const second = await call("memory_save", { content: "Logs are kept for 90 days" })
+		expect(second).toContain("Saved project memory")
+		expect(second).toContain("delete it with memory_forget")
+		expect(second).toContain(`[${id}][project][fact] "Logs are kept for 14 days"`)
+		expect(await call("memory_save", { content: "Uses Bun" })).not.toContain("Note:")
+	})
+
 	test("force overrides the near-duplicate check", async () => {
 		const { config, worktree, call } = setup()
 

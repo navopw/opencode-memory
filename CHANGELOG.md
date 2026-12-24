@@ -45,8 +45,9 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 
 - `memory_save` no longer refuses a memory that differs from an existing one in a
-  number, a name or a "not", and it recognises more repeats in other words. The
-  limit now depends on the search model.
+  number, a name or a "not". A repeat with one other word is therefore saved, too.
+  If the two are very similar, the answer names the older one, so that a correction
+  can replace it. The limit now depends on the search model.
 - OpenCode 1 passes tool arguments on unchecked. A memory saved with an unknown
   type, or with tags that are not a list, was reported as saved and then lost the
   next time the store was read. Such a call is now refused with an explanation.

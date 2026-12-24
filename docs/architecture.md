@@ -151,6 +151,10 @@ again changes most of the sentence, while another name or a "not" leaves the res
 as it is. This needs no list of names or negations and works in every language. The
 same check keeps such memories from hiding each other in search results.
 
+The words cannot say whether "60 days" is a second fact, a correction of "30 days"
+or, with one other word, the same fact again. The memory is saved, and the answer
+names the one that is that close, so that the model can delete it.
+
 ## Storage
 
 Global memories are stored in `~/.config/opencode/memory/memories.json`. Project
