@@ -3,7 +3,7 @@ import { createHooks } from "../src/hooks.ts"
 import { embeddingSignature } from "../src/config.ts"
 import { setEmbedder } from "../src/embedding.ts"
 import { backfill } from "../src/memories.ts"
-import { clearStoreCache, globalPath, loadStore, roundVector } from "../src/store.ts"
+import { clearStoreCache, globalPath, loadStore, roundVector, updateStore } from "../src/store.ts"
 import type { Memory } from "../src/types.ts"
 import {
 	cleanup,
@@ -241,6 +241,32 @@ describe("message hook", () => {
 		await backfill(config, config.dir, "global")
 		expect(loadStore(file, config).data.memories.filter((m) => m.embedding.length)).toHaveLength(25)
 		expect(asked).toBe(26)
+	})
+
+	test("gives no old vector to a memory that is changed or deleted meanwhile, and makes it with the next pass", async () => {
+		const config = freshConfig({ backfillBatch: 10 })
+		const file = globalPath(config.dir)
+		const signature = embeddingSignature(config)
+		writeStore(file, ["changed", "deleted", "other"].map((id) => memory({ id, content: `Rule ${id}`, embedding: [], embeddingModel: null })))
+		let meanwhile = () =>
+			updateStore(file, config, (data) => {
+				data.memories = data.memories.filter((m) => m.id !== "deleted")
+				data.memories[0].content = "Rule rewritten"
+			})
+		setEmbedder(signature, async (text, isQuery) => {
+			meanwhile()
+			meanwhile = () => {}
+			return fakeEmbed(text, isQuery)
+		})
+		const withVector = () => loadStore(file, config).data.memories.map((m) => [m.id, m.embeddingModel === signature])
+
+		await backfill({ ...config, backfillBatch: 0 }, config.dir, "global")
+		expect(withVector()).toEqual([["changed", false], ["deleted", false], ["other", false]])
+		await backfill(config, config.dir, "global")
+		expect(withVector()).toEqual([["changed", false], ["other", true]])
+		await backfill(config, config.dir, "global")
+		expect(withVector()).toEqual([["changed", true], ["other", true]])
+		expect(loadStore(file, config).data.memories[0].embedding).toEqual(roundVector(await fakeEmbed("Rule rewritten", false)))
 	})
 
 	test("injects a pinned memory that the system prompt could not show, or only in part", async () => {
