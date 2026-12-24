@@ -152,6 +152,10 @@ describe("two texts that differ in a detail", () => {
 			["Die Migrationen laufen automatisch beim Start", "Die Migrationen laufen nicht automatisch beim Start"],
 			["可以直接推送到主分支", "不可以直接推送到主分支"],
 			["The user prefers tabs over spaces for indentation", "The user prefers spaces over tabs for indentation"],
+			["The gateway calls the auth service", "The auth service calls the gateway"],
+			["3 retries with a pause of 5 seconds", "5 retries with a pause of 3 seconds"],
+			["The driver is written in C#", "The driver is written in C++"],
+			["Retry when latency is < 200 ms", "Retry when latency is > 200 ms"],
 			[
 				"The staging database runs on db1 in Frankfurt and is backed up every night by the ops team",
 				"The production database runs on db1 in Dublin and is backed up every hour by the ops team",

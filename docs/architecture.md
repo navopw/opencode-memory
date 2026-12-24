@@ -148,8 +148,9 @@ are often closer than two wordings of the same fact. `differsInDetail()` therefo
 looks at the words as well. Another number always makes another memory. Otherwise
 it counts the words both texts have in the same order: whoever writes a fact down
 again changes most of the sentence, while another name or a "not" leaves the rest
-as it is. This needs no list of names or negations and works in every language. The
-same check keeps such memories from hiding each other in search results.
+as it is, and two names that change places leave all of the words. This needs no
+list of names or negations and works in every language. The same check keeps such
+memories from hiding each other in search results.
 
 The words cannot say whether "60 days" is a second fact, a correction of "30 days"
 or, with one other word, the same fact again. The memory is saved, and the answer

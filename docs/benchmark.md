@@ -72,18 +72,18 @@ another fact in other words as well. Each cell shows how many of them are refuse
 
 ```
 model                                     same    one detail  other words
-bge-small-en-v1.5                         55/75   2/83        3/20
-multilingual-e5-small                     59/75   2/83        4/20
-bekko-embedding-v1-a25m (default)         54/75   0/83        4/20
-paraphrase-multilingual-MiniLM-L12        36/75   0/83        1/20
-all-MiniLM-L6-v2 (english only)           31/75   1/83        2/20
+bge-small-en-v1.5                         54/75   2/83        3/20
+multilingual-e5-small                     58/75   2/83        4/20
+bekko-embedding-v1-a25m (default)         53/75   0/83        4/20
+paraphrase-multilingual-MiniLM-L12        35/75   0/83        1/20
+all-MiniLM-L6-v2 (english only)           30/75   1/83        2/20
 ```
 
 By similarity alone, as up to 0.5.0, the former default refused 44, 20 and 1 of
 them. No threshold separates the first two groups; see
 [Near-duplicates](architecture.md#near-duplicates) for what does. The limit of
-each model and that rule were chosen with these pairs, so expect a little less on
-others.
+each model and that rule were chosen with these pairs, so expect less on others: of
+38 other repeats, many of them with a single other word, the default refused 9.
 
 ## Easy to get wrong
 
