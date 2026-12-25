@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## Unreleased
 
+## 0.6.0 - 2026-12-25
+
+In short: a new search model finds the right memory more often and stays on disk
+when the plugin is updated, and memories survive damaged files, crashes and
+several OpenCode windows at once. The new model is downloaded once (234 MB).
+
 ### Security
 
 - A repository with a link to a device as `.opencode/memory-id` no longer makes

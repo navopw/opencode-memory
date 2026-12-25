@@ -107,6 +107,9 @@ each other's search data.
 opencode plugin update @navopw/opencode-memory
 ```
 
+If it says that the plugin is not configured, OpenCode is still starting: wait a
+few seconds and run it again until it says "Updated".
+
 Include the name: without it, OpenCode 2 skips version 0.4.5 and older, which it
 cannot load. With `@navopw/opencode-memory@latest` in the config, OpenCode 2
 updates the plugin by itself.
