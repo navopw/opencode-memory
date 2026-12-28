@@ -4,7 +4,7 @@ Contributions are welcome through GitHub issues and pull requests.
 
 ## Requirements
 
-[Bun](https://bun.sh/) 1.3.0 or newer (CI uses 1.4.5), one of the
+[Bun](https://bun.sh/) 1.3.0 or newer (CI uses 1.5.0), one of the
 [supported platforms](docs/install.md#requirements), and OpenCode for integration
 testing.
 
